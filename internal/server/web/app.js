@@ -240,10 +240,77 @@
     errBox.hidden = false;
   }
 
-  async function apiPost(toolId, endpoint, payload) {
-    const seq = (state.requestSeq[toolId] || 0) + 1;
-    state.requestSeq[toolId] = seq;
+  function isWasmRuntime() {
+    return (
+      document.documentElement.dataset.runtime === 'wasm' ||
+      typeof window.__DEVPAD_WASM_CALL__ === 'function'
+    );
+  }
 
+  let wasmReadyPromise = null;
+
+  function waitForWasmReady() {
+    if (window.__DEVPAD_WASM_READY__ && typeof window.__DEVPAD_WASM_CALL__ === 'function') {
+      return Promise.resolve();
+    }
+    if (window.__DEVPAD_WASM_ERROR__) {
+      return Promise.reject(new Error(String(window.__DEVPAD_WASM_ERROR__)));
+    }
+    if (!wasmReadyPromise) {
+      wasmReadyPromise = new Promise((resolve, reject) => {
+        const cleanup = () => {
+          window.removeEventListener('devpad:wasm-ready', onReady);
+          window.removeEventListener('devpad:wasm-error', onError);
+        };
+        const onReady = () => {
+          cleanup();
+          resolve();
+        };
+        const onError = (e) => {
+          cleanup();
+          const detail = e && e.detail ? String(e.detail) : 'Failed to initialize Go WASM engine.';
+          reject(new Error(detail));
+        };
+        window.addEventListener('devpad:wasm-ready', onReady, { once: true });
+        window.addEventListener('devpad:wasm-error', onError, { once: true });
+        if (window.__DEVPAD_WASM_READY__ && typeof window.__DEVPAD_WASM_CALL__ === 'function') {
+          cleanup();
+          resolve();
+        } else if (window.__DEVPAD_WASM_ERROR__) {
+          cleanup();
+          reject(new Error(String(window.__DEVPAD_WASM_ERROR__)));
+        }
+      });
+    }
+    return wasmReadyPromise;
+  }
+
+  function parseResponseBody(raw) {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return { error: raw };
+    }
+  }
+
+  async function wasmPost(endpoint, payload) {
+    await waitForWasmReady();
+    if (typeof window.__DEVPAD_WASM_CALL__ !== 'function') {
+      throw new Error('Go WASM bridge is unavailable.');
+    }
+    const result = window.__DEVPAD_WASM_CALL__(endpoint, JSON.stringify(payload));
+    const status = result && typeof result.status === 'number' ? result.status : 500;
+    const raw = result && typeof result.body === 'string' ? result.body : '';
+    const data = parseResponseBody(raw);
+    if (status >= 400) {
+      const msg = (data && (data.error || data.message)) || `Request failed (HTTP ${status})`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  async function fetchPost(endpoint, payload) {
     let res;
     try {
       res = await fetch(endpoint, {
@@ -255,8 +322,28 @@
         body: JSON.stringify(payload)
       });
     } catch (_) {
+      throw new Error('Unable to reach local devpad server (127.0.0.1). Ensure devpad is running.');
+    }
+
+    const raw = await res.text();
+    const data = parseResponseBody(raw);
+    if (!res.ok) {
+      const msg = (data && (data.error || data.message)) || `Request failed (HTTP ${res.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  async function apiPost(toolId, endpoint, payload) {
+    const seq = (state.requestSeq[toolId] || 0) + 1;
+    state.requestSeq[toolId] = seq;
+
+    let data;
+    try {
+      data = isWasmRuntime() ? await wasmPost(endpoint, payload) : await fetchPost(endpoint, payload);
+    } catch (err) {
       if (state.requestSeq[toolId] === seq && state.activeTool === toolId) {
-        showError('Unable to reach local devpad server (127.0.0.1). Ensure devpad is running.');
+        showError((err && err.message) || 'Request failed.');
       }
       return null;
     }
@@ -265,28 +352,48 @@
       return null;
     }
 
-    let data = null;
-    const raw = await res.text();
-    if (raw) {
-      try {
-        data = JSON.parse(raw);
-      } catch (_) {
-        data = { error: raw };
-      }
-    }
-
-    if (!res.ok) {
-      const msg = (data && (data.error || data.message)) || `Request failed (HTTP ${res.status})`;
-      if (state.activeTool === toolId) {
-        showError(msg);
-      }
-      return null;
-    }
-
     if (state.activeTool === toolId) {
       showError('');
     }
     return data;
+  }
+
+  function setSecurityPill(text, title) {
+    const pill = document.querySelector('.security-pill');
+    if (!pill) return;
+    if (title) {
+      pill.setAttribute('title', title);
+    }
+    const label = pill.querySelector('span:not(.status-dot)');
+    if (label) {
+      label.textContent = text;
+    }
+  }
+
+  function initWasmRuntimeUI() {
+    if (!isWasmRuntime()) return;
+
+    const repoLink = $('repoLink');
+    if (repoLink) {
+      repoLink.hidden = false;
+      repoLink.style.textDecoration = 'none';
+    }
+
+    const readyText = 'Offline · Browser WASM · Zero Egress';
+    const readyTitle = 'Running Go engine locally in browser WebAssembly with zero network egress';
+
+    if (window.__DEVPAD_WASM_READY__ && typeof window.__DEVPAD_WASM_CALL__ === 'function') {
+      setSecurityPill(readyText, readyTitle);
+      return;
+    }
+
+    waitForWasmReady()
+      .then(() => {
+        setSecurityPill(readyText, readyTitle);
+      })
+      .catch(() => {
+        // wasm-loader.js already surfaces failure state on the pill and error banner
+      });
   }
 
   /* ---------- Tool Implementations ---------- */
@@ -2235,6 +2342,7 @@
 
   function init() {
     initTheme();
+    initWasmRuntimeUI();
     bindEvents();
 
     // Default local timezone hint for Cron & Time

@@ -1,11 +1,15 @@
 # devpad
 
+English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+
 [![CI](https://github.com/sagox/devpad/actions/workflows/ci.yml/badge.svg)](https://github.com/sagox/devpad/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/sagox/devpad)](https://github.com/sagox/devpad/releases)
 [![Go Reference](https://img.shields.io/badge/Go-1.24%2B-00ADD8)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A **7.1 MB single-binary, zero-egress offline developer workbench** for your terminal and browser.
+
+**Try it now in your browser (100% client-side Go WebAssembly, zero backend):** https://sagox.github.io/devpad/
 
 Pipe anything from your clipboard (`pbpaste | devpad`) for instant auto-detection in under 5 ms, or run `devpad ui` to launch an embedded `127.0.0.1` `Cmd+K` workbench — no Docker, no Electron, no .NET runtime, no external CDNs, and no pasting production JWTs or certificates into third-party websites.
 
@@ -156,6 +160,9 @@ printf 'hello' | devpad hash --key mysecret
 
 # Machine-readable JSON output for any command
 devpad cron '0 */4 * * 1-5' --count 5 --json
+
+# Generate shell completions (bash, zsh, fish)
+devpad completion zsh > "${fpath[1]}/_devpad"
 ```
 
 ## Included Tools (CLI & Web UI)

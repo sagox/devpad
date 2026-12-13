@@ -301,6 +301,8 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runHTTP(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
 	case "ui":
 		return runUI(ctx, rest, g, stdout, stderr, stdoutIsTTY)
+	case "completion":
+		return runCompletion(rest, g, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "error: unknown command %q (run 'devpad --help' for usage)\n", subcmd)
 		return 1
@@ -1414,6 +1416,7 @@ COMMANDS:
   chmod      Convert octal and symbolic Unix file permissions
   http       Look up HTTP status codes by number or keyword
   ui         Launch the embedded offline web interface
+  completion Generate shell completion script (bash, zsh, fish)
 
 GLOBAL FLAGS:
   --json       Output machine-readable JSON
@@ -1451,6 +1454,19 @@ var subcommandHelps = map[string]string{
 	"chmod":   "Usage: devpad chmod <octal-or-symbolic> [--json]\n  Converts 3/4-digit octal or 9/10-char symbolic Unix file modes.",
 	"http":    "Usage: devpad http [code-or-query] [--json]\n  Searches HTTP status codes by number prefix or keyword.",
 	"ui":      "Usage: devpad ui [--addr 127.0.0.1:7890] [--open] [--allow-remote]\n  Starts the embedded zero-egress web UI.",
+	"completion": `Usage: devpad completion <bash|zsh|fish>
+  Generates shell completion scripts for bash, zsh, or fish.
+
+Install:
+  # Bash (add to ~/.bashrc)
+  source <(devpad completion bash)
+
+  # Zsh (add to ~/.zshrc; ensure compinit is loaded)
+  source <(devpad completion zsh)
+  # Or write to fpath: devpad completion zsh > "${fpath[1]}/_devpad"
+
+  # Fish
+  devpad completion fish > ~/.config/fish/completions/devpad.fish`,
 }
 
 func printSubcommandHelp(w io.Writer, cmd string) bool {
