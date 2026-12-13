@@ -1,7 +1,7 @@
 BINARY := devpad
 PKG := ./cmd/devpad
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/Sagox/devpad/internal/cli.Version=$(VERSION)
+LDFLAGS := -s -w -X github.com/sagox/devpad/internal/cli.Version=$(VERSION)
 
 .PHONY: all build test vet clean install
 

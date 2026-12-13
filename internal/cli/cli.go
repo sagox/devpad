@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sagox/devpad/internal/detect"
-	"github.com/Sagox/devpad/internal/server"
-	"github.com/Sagox/devpad/internal/tools"
+	"github.com/sagox/devpad/internal/detect"
+	"github.com/sagox/devpad/internal/server"
+	"github.com/sagox/devpad/internal/tools"
 )
 
-// Version is overridden at build time via -ldflags "-X github.com/Sagox/devpad/internal/cli.Version=...".
+// Version is overridden at build time via -ldflags "-X github.com/sagox/devpad/internal/cli.Version=...".
 var Version = "dev"
 
 const defaultUIAddr = "127.0.0.1:7890"

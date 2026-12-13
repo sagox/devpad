@@ -1,4 +1,4 @@
-module github.com/Sagox/devpad
+module github.com/sagox/devpad
 
 go 1.24.3
 

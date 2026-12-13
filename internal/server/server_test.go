@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Sagox/devpad/internal/server"
+	"github.com/sagox/devpad/internal/server"
 )
 
 const wantCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"

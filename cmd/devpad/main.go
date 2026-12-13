@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/Sagox/devpad/internal/cli"
+	"github.com/sagox/devpad/internal/cli"
 )
 
 func main() {

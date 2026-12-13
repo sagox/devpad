@@ -50,7 +50,7 @@ jobs:
             fi
             CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
               go build -trimpath \
-              -ldflags="-s -w -X github.com/Sagox/devpad/internal/cli.Version=${VERSION}" \
+              -ldflags="-s -w -X github.com/sagox/devpad/internal/cli.Version=${VERSION}" \
               -o "${STAGE}/${BIN}" ./cmd/devpad
             [[ -f LICENSE ]] && cp LICENSE "$STAGE/"
             [[ -f README.md ]] && cp README.md "$STAGE/"

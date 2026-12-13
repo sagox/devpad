@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sagox/devpad/internal/detect"
-	"github.com/Sagox/devpad/internal/tools"
+	"github.com/sagox/devpad/internal/detect"
+	"github.com/sagox/devpad/internal/tools"
 )
 
 //go:embed web/*

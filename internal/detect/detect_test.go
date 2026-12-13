@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Sagox/devpad/internal/tools"
+	"github.com/sagox/devpad/internal/tools"
 )
 
 func makeTestCertPEM(t *testing.T, cn string, notBefore, notAfter time.Time) string {

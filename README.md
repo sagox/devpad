@@ -1,7 +1,7 @@
 # devpad
 
-[![CI](https://github.com/Sagox/devpad/actions/workflows/ci.yml/badge.svg)](https://github.com/Sagox/devpad/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Sagox/devpad)](https://github.com/Sagox/devpad/releases)
+[![CI](https://github.com/sagox/devpad/actions/workflows/ci.yml/badge.svg)](https://github.com/sagox/devpad/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sagox/devpad)](https://github.com/sagox/devpad/releases)
 [![Go Reference](https://img.shields.io/badge/Go-1.24%2B-00ADD8)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -29,14 +29,20 @@ Pipe anything from your clipboard (`pbpaste | devpad`) for instant auto-detectio
 ### Install
 
 ```bash
+# Homebrew (macOS & Linux)
+brew install sagox/tap/devpad
+
+# Shell installer (Linux & macOS, verifies SHA-256 against GitHub Releases)
+curl -fsSL https://raw.githubusercontent.com/sagox/devpad/main/install.sh | sh
+
 # Go 1.24+
-go install github.com/Sagox/devpad/cmd/devpad@latest
+go install github.com/sagox/devpad/cmd/devpad@latest
 ```
 
-Or download a prebuilt binary for Linux, macOS, or Windows (`amd64`/`arm64`) with SHA-256 checksums from [GitHub Releases](https://github.com/Sagox/devpad/releases), or build from source:
+Or download a prebuilt binary for Linux, macOS, or Windows (`amd64`/`arm64`) with SHA-256 checksums from [GitHub Releases](https://github.com/sagox/devpad/releases), or build from source:
 
 ```bash
-git clone https://github.com/Sagox/devpad.git
+git clone https://github.com/sagox/devpad.git
 cd devpad
 make build
 ```

@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Sagox/devpad/internal/tools"
+	"github.com/sagox/devpad/internal/tools"
 )
 
 // Result holds the auto-detected kind, confidence score, concise summary,

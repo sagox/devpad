@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Sagox/devpad/internal/detect"
-	"github.com/Sagox/devpad/internal/tools"
+	"github.com/sagox/devpad/internal/detect"
+	"github.com/sagox/devpad/internal/tools"
 )
 
 func runCLI(t *testing.T, args []string, stdinStr string, stdinTTY, stdoutTTY bool) (int, string, string) {

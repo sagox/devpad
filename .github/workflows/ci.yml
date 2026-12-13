@@ -53,7 +53,7 @@ jobs:
             echo "Building ${OUT}..."
             CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
               go build -trimpath \
-              -ldflags="-s -w -X github.com/Sagox/devpad/internal/cli.Version=${VERSION}" \
+              -ldflags="-s -w -X github.com/sagox/devpad/internal/cli.Version=${VERSION}" \
               -o "$OUT" ./cmd/devpad
             SIZE=$(wc -c < "$OUT")
             echo "  size: ${SIZE} bytes"
