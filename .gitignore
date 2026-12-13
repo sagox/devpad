@@ -1,0 +1,18 @@
+# Binaries
+/devpad
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Coverage & profiles
+coverage.txt
+*.prof
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

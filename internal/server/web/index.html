@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="devpad-token" content="__DEVPAD_TOKEN__">
+  <title>devpad — Offline Developer Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230969da' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='4'/%3E%3Cpath d='M8 9l3 3-3 3'/%3E%3Cpath d='M13 15h3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-nav-btn" id="mobile-nav-toggle" aria-label="Toggle tool sidebar" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>
+          </svg>
+        </button>
+        <a href="#inspect" class="brand" id="brand-link" title="devpad — Auto-Inspect">
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="4"/>
+            <path d="M8 9l3 3-3 3"/>
+            <path d="M13 15h3"/>
+          </svg>
+          <span class="brand-name">devpad</span>
+        </a>
+        <button type="button" class="cmd-trigger" id="cmd-trigger" aria-label="Search tools (Cmd+K)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5"/>
+            <path d="M10.5 10.5L14 14"/>
+          </svg>
+          <span class="cmd-trigger-text">Search tools…</span>
+          <kbd class="kbd" id="cmd-shortcut-kbd">⌘K</kbd>
+        </button>
+      </div>
+      <div class="topbar-right">
+        <div class="security-pill" title="Bound strictly to 127.0.0.1 with zero external network requests">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Offline · 127.0.0.1 · Zero Egress</span>
+        </div>
+        <button type="button" class="icon-btn theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle light/dark theme">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3"/>
+            <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.3 9.7A5.5 5.5 0 0 1 6.3 2.7a5.5 5.5 0 1 0 7 7z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Developer tools navigation">
+        <div class="sidebar-search">
+          <input type="search" id="sidebar-filter" class="input sidebar-filter-input" placeholder="Filter tools…" autocomplete="off" spellcheck="false" aria-label="Filter tools">
+        </div>
+        <nav class="sidebar-nav" id="sidebar-nav">
+          <div class="nav-group" data-group="Inspect">
+            <div class="nav-group-label">Inspect</div>
+            <button type="button" class="nav-item is-active" data-tool="inspect">
+              <span class="nav-item-label">Auto-Inspect</span>
+              <span class="nav-item-tag">smart</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="Security &amp; Auth">
+            <div class="nav-group-label">Security &amp; Auth</div>
+            <button type="button" class="nav-item" data-tool="jwt">
+              <span class="nav-item-label">JWT Debugger</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="cert">
+              <span class="nav-item-label">X.509 Cert Inspector</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="hash">
+              <span class="nav-item-label">Hash &amp; HMAC</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="Data &amp; Formats">
+            <div class="nav-group-label">Data &amp; Formats</div>
+            <button type="button" class="nav-item" data-tool="json">
+              <span class="nav-item-label">JSON Format &amp; Query</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="diff">
+              <span class="nav-item-label">JSON / Text Diff</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="convert">
+              <span class="nav-item-label">JSON ↔ YAML ↔ TOML</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="Time &amp; Parsing">
+            <div class="nav-group-label">Time &amp; Parsing</div>
+            <button type="button" class="nav-item" data-tool="cron">
+              <span class="nav-item-label">Cron Explainer</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="time">
+              <span class="nav-item-label">Timestamp &amp; TZ</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="regex">
+              <span class="nav-item-label">Regex Tester</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="Encoders &amp; IDs">
+            <div class="nav-group-label">Encoders &amp; IDs</div>
+            <button type="button" class="nav-item" data-tool="codec">
+              <span class="nav-item-label">Base64 / Hex / URL / HTML</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="url">
+              <span class="nav-item-label">URL Parser</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="id">
+              <span class="nav-item-label">UUID &amp; ULID</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="Network &amp; Text">
+            <div class="nav-group-label">Network &amp; Text</div>
+            <button type="button" class="nav-item" data-tool="cidr">
+              <span class="nav-item-label">CIDR &amp; Subnet</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="text">
+              <span class="nav-item-label">Text &amp; Case</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="ref">
+              <span class="nav-item-label">Chmod &amp; HTTP Ref</span>
+            </button>
+          </div>
+        </nav>
+        <div class="sidebar-footer">
+          <span><kbd class="kbd kbd-sm" id="footer-cmd-kbd">⌘K</kbd> switch</span>
+          <span><kbd class="kbd kbd-sm" id="footer-run-kbd">⌘↵</kbd> run</span>
+        </div>
+      </aside>
+
+      <main class="workspace" id="workspace">
+        <div class="tool-header">
+          <div class="tool-header-meta">
+            <h1 class="tool-title" id="active-tool-title">Auto-Inspect</h1>
+            <p class="tool-desc" id="active-tool-desc">Paste any token, cert, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.</p>
+          </div>
+          <div class="tool-actions">
+            <button type="button" class="btn btn-subtle" id="btn-sample">Load sample</button>
+            <button type="button" class="btn btn-subtle" id="btn-clear">Clear</button>
+            <button type="button" class="btn btn-primary" id="btn-run">Run</button>
+            <button type="button" class="btn btn-subtle" id="btn-copy-output">Copy output</button>
+          </div>
+        </div>
+
+        <div class="tool-error" id="tool-error" role="alert" hidden></div>
+
+        <!-- 1. AUTO-INSPECT -->
+        <section class="tool-view" data-view="inspect">
+          <div class="field">
+            <div class="field-label-row">
+              <label class="field-label" for="inspect-input">Paste anything</label>
+              <div class="chip-row" id="inspect-quick-chips">
+                <button type="button" class="chip-btn" data-inspect-sample="jwt">JWT</button>
+                <button type="button" class="chip-btn" data-inspect-sample="cert">PEM Cert</button>
+                <button type="button" class="chip-btn" data-inspect-sample="cron">Cron</button>
+                <button type="button" class="chip-btn" data-inspect-sample="time">Timestamp</button>
+                <button type="button" class="chip-btn" data-inspect-sample="cidr">CIDR</button>
+                <button type="button" class="chip-btn" data-inspect-sample="ulid">ULID</button>
+                <button type="button" class="chip-btn" data-inspect-sample="json">JSON</button>
+                <button type="button" class="chip-btn" data-inspect-sample="url">URL</button>
+                <button type="button" class="chip-btn" data-inspect-sample="base64">Base64</button>
+              </div>
+            </div>
+            <textarea id="inspect-input" class="textarea mono" rows="6" placeholder="Paste a JWT, X.509 PEM certificate, cron expression, Unix timestamp, IPv4/IPv6 CIDR, UUID/ULID, JSON, URL, or Base64…" spellcheck="false"></textarea>
+          </div>
+          <div id="inspect-output" class="output-panel">
+            <div class="empty-state">Paste input above or click <strong>Load sample</strong> to auto-detect and decode.</div>
+          </div>
+        </section>
+
+        <!-- 2. JWT DEBUGGER -->
+        <section class="tool-view" data-view="jwt" hidden>
+          <div class="field">
+            <label class="field-label" for="jwt-token">JWT Token</label>
+            <textarea id="jwt-token" class="textarea mono" rows="4" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." spellcheck="false"></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="jwt-secret">HMAC Secret <span class="muted">(optional, for HS256/384/512)</span></label>
+              <input type="text" id="jwt-secret" class="input mono" placeholder="your-256-bit-secret" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label class="field-label" for="jwt-pubkey">Public Key PEM <span class="muted">(optional, for RS/ES/PS/EdDSA)</span></label>
+              <textarea id="jwt-pubkey" class="textarea mono" rows="2" placeholder="-----BEGIN PUBLIC KEY-----" spellcheck="false"></textarea>
+            </div>
+          </div>
+          <div id="jwt-output" class="output-panel">
+            <div class="empty-state">Paste a JWT to inspect its header, payload claims, expiration, and signature.</div>
+          </div>
+        </section>
+
+        <!-- 3. X.509 CERT INSPECTOR -->
+        <section class="tool-view" data-view="cert" hidden>
+          <div class="field">
+            <label class="field-label" for="cert-pem">PEM Certificate or Chain</label>
+            <textarea id="cert-pem" class="textarea mono" rows="7" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----" spellcheck="false"></textarea>
+          </div>
+          <div id="cert-output" class="output-panel">
+            <div class="empty-state">Paste one or more PEM-encoded X.509 certificates to inspect subject, SANs, validity, and fingerprints.</div>
+          </div>
+        </section>
+
+        <!-- 4. HASH & HMAC -->
+        <section class="tool-view" data-view="hash" hidden>
+          <div class="field">
+            <label class="field-label" for="hash-input">Input Text</label>
+            <textarea id="hash-input" class="textarea mono" rows="5" placeholder="Enter text to hash…" spellcheck="false"></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="hash-key">HMAC Key <span class="muted">(optional)</span></label>
+              <input type="text" id="hash-key" class="input mono" placeholder="secret-key" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label class="field-label" for="hash-compare">Compare Digest <span class="muted">(optional verify)</span></label>
+              <input type="text" id="hash-compare" class="input mono" placeholder="Paste expected hex digest to compare" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div id="hash-output" class="output-panel">
+            <div class="empty-state">Enter input text to compute MD5, SHA-1, SHA-256, SHA-512, and HMAC digests.</div>
+          </div>
+        </section>
+
+        <!-- 5. JSON FORMAT & QUERY -->
+        <section class="tool-view" data-view="json" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="JSON mode" id="json-mode-group">
+              <button type="button" class="seg-btn is-active" data-json-mode="format">Format</button>
+              <button type="button" class="seg-btn" data-json-mode="minify">Minify</button>
+              <button type="button" class="seg-btn" data-json-mode="query">Query</button>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="json-sort-keys">
+              <span>Sort keys</span>
+            </label>
+            <div class="toolbar-grow">
+              <input type="text" id="json-query" class="input mono" placeholder="Query path (e.g. .users[0].email or users.0.name)" autocomplete="off" spellcheck="false" aria-label="JSON query path">
+            </div>
+          </div>
+          <div class="split-2">
+            <div class="field">
+              <label class="field-label" for="json-input">Input JSON</label>
+              <textarea id="json-input" class="textarea mono code-tall" rows="16" placeholder='{"service": "devpad", "offline": true}' spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <div class="field-label-row">
+                <span class="field-label">Output</span>
+                <div id="json-stats" class="badge-row"></div>
+              </div>
+              <pre id="json-output" class="code-box code-tall"><span class="muted">Formatted or queried output appears here.</span></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. JSON / TEXT DIFF -->
+        <section class="tool-view" data-view="diff" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Diff mode" id="diff-mode-group">
+              <button type="button" class="seg-btn is-active" data-diff-mode="auto">Auto</button>
+              <button type="button" class="seg-btn" data-diff-mode="json">JSON</button>
+              <button type="button" class="seg-btn" data-diff-mode="text">Text</button>
+            </div>
+            <button type="button" class="btn btn-subtle btn-sm" id="diff-swap">Swap Left ⇄ Right</button>
+            <div id="diff-stats" class="badge-row toolbar-right"></div>
+          </div>
+          <div class="split-2">
+            <div class="field">
+              <label class="field-label" for="diff-left">Left (Original)</label>
+              <textarea id="diff-left" class="textarea mono" rows="10" placeholder="Original JSON or text…" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="diff-right">Right (Modified)</label>
+              <textarea id="diff-right" class="textarea mono" rows="10" placeholder="Modified JSON or text…" spellcheck="false"></textarea>
+            </div>
+          </div>
+          <div id="diff-output" class="output-panel">
+            <div class="empty-state">Enter left and right payloads to inspect structural JSON changes and unified diff.</div>
+          </div>
+        </section>
+
+        <!-- 7. JSON <-> YAML <-> TOML -->
+        <section class="tool-view" data-view="convert" hidden>
+          <div class="toolbar">
+            <div class="inline-field">
+              <label class="field-label" for="convert-from">From</label>
+              <select id="convert-from" class="select">
+                <option value="auto" selected>Auto-detect</option>
+                <option value="json">JSON</option>
+                <option value="yaml">YAML</option>
+                <option value="toml">TOML</option>
+              </select>
+            </div>
+            <span class="muted" aria-hidden="true">→</span>
+            <div class="inline-field">
+              <span class="field-label">To</span>
+              <div class="segmented" role="group" aria-label="Target format" id="convert-to-group">
+                <button type="button" class="seg-btn" data-convert-to="json">JSON</button>
+                <button type="button" class="seg-btn is-active" data-convert-to="yaml">YAML</button>
+                <button type="button" class="seg-btn" data-convert-to="toml">TOML</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-subtle btn-sm" id="convert-swap">Use output as input</button>
+            <div id="convert-meta" class="badge-row toolbar-right"></div>
+          </div>
+          <div class="split-2">
+            <div class="field">
+              <label class="field-label" for="convert-input">Source Document</label>
+              <textarea id="convert-input" class="textarea mono code-tall" rows="16" placeholder="Paste JSON, YAML, or TOML…" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="convert-output">Converted Output</label>
+              <pre id="convert-output" class="code-box code-tall"><span class="muted">Converted document appears here.</span></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. CRON EXPLAINER -->
+        <section class="tool-view" data-view="cron" hidden>
+          <div class="grid-cron">
+            <div class="field">
+              <label class="field-label" for="cron-expr">Cron Expression</label>
+              <input type="text" id="cron-expr" class="input mono" placeholder="*/15 9-17 * * 1-5" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label class="field-label" for="cron-tz">Timezone</label>
+              <input type="text" id="cron-tz" class="input mono" list="tz-datalist" placeholder="UTC" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label class="field-label" for="cron-count">Next Runs</label>
+              <input type="number" id="cron-count" class="input mono" min="1" max="50" value="10">
+            </div>
+          </div>
+          <div class="chip-row" id="cron-presets">
+            <span class="muted field-label-inline">Presets:</span>
+            <button type="button" class="chip-btn" data-cron="*/5 * * * *">*/5 * * * *</button>
+            <button type="button" class="chip-btn" data-cron="*/15 9-17 * * 1-5">*/15 9-17 * * 1-5</button>
+            <button type="button" class="chip-btn" data-cron="0 9 * * 1-5">0 9 * * 1-5</button>
+            <button type="button" class="chip-btn" data-cron="0 0 1 * *">0 0 1 * *</button>
+            <button type="button" class="chip-btn" data-cron="@hourly">@hourly</button>
+            <button type="button" class="chip-btn" data-cron="@daily">@daily</button>
+          </div>
+          <div id="cron-output" class="output-panel">
+            <div class="empty-state">Enter a standard 5-field cron expression or macro (<code>@daily</code>, <code>@hourly</code>) to inspect its schedule.</div>
+          </div>
+        </section>
+
+        <!-- 9. TIMESTAMP & TZ -->
+        <section class="tool-view" data-view="time" hidden>
+          <div class="grid-time">
+            <div class="field">
+              <label class="field-label" for="time-input">Timestamp or Date String</label>
+              <div class="input-with-btn">
+                <input type="text" id="time-input" class="input mono" placeholder="1735689600, 1735689600000, 2025-01-01T00:00:00Z, or now" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn btn-subtle" id="time-now-btn">Now</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="time-tz">Target Timezone</label>
+              <input type="text" id="time-tz" class="input mono" list="tz-datalist" placeholder="Local or IANA zone (e.g. America/New_York)" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div id="time-output" class="output-panel">
+            <div class="empty-state">Enter a Unix timestamp (s/ms/μs/ns), RFC 3339 / ISO 8601 date, or click <strong>Now</strong>.</div>
+          </div>
+        </section>
+
+        <!-- 10. REGEX TESTER -->
+        <section class="tool-view" data-view="regex" hidden>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="regex-pattern">Regular Expression (RE2 / Go syntax)</label>
+              <div class="regex-input-wrap">
+                <span class="regex-slash" aria-hidden="true">/</span>
+                <input type="text" id="regex-pattern" class="input mono regex-pattern-input" placeholder="(?P<user>[a-z0-9_]+)@(?P<domain>[a-z0-9.-]+)" autocomplete="off" spellcheck="false">
+                <span class="regex-slash" aria-hidden="true">/</span>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-label-row">
+                <label class="field-label" for="regex-replace">Replace Template</label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="regex-replace-mode">
+                  <span>Apply replace</span>
+                </label>
+              </div>
+              <input type="text" id="regex-replace" class="input mono" placeholder="$user at $domain" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="regex-input">Test String</label>
+            <textarea id="regex-input" class="textarea mono" rows="5" placeholder="Text to match against…" spellcheck="false"></textarea>
+          </div>
+          <div id="regex-output" class="output-panel">
+            <div class="empty-state">Enter a regex pattern and test string to highlight matches and inspect capture groups.</div>
+          </div>
+        </section>
+
+        <!-- 11. BASE64 / HEX / URL / HTML -->
+        <section class="tool-view" data-view="codec" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Codec" id="codec-kind-group">
+              <button type="button" class="seg-btn is-active" data-codec="base64">Base64</button>
+              <button type="button" class="seg-btn" data-codec="base64url">Base64URL</button>
+              <button type="button" class="seg-btn" data-codec="hex">Hex</button>
+              <button type="button" class="seg-btn" data-codec="url">URL</button>
+              <button type="button" class="seg-btn" data-codec="html">HTML</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Operation" id="codec-op-group">
+              <button type="button" class="seg-btn is-active" data-codec-op="encode">Encode</button>
+              <button type="button" class="seg-btn" data-codec-op="decode">Decode</button>
+            </div>
+            <button type="button" class="btn btn-subtle btn-sm" id="codec-swap">Swap ⇄</button>
+            <div id="codec-meta" class="badge-row toolbar-right"></div>
+          </div>
+          <div class="split-2">
+            <div class="field">
+              <label class="field-label" for="codec-input">Input</label>
+              <textarea id="codec-input" class="textarea mono code-tall" rows="14" placeholder="Enter text or encoded payload…" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="codec-output">Output</label>
+              <pre id="codec-output" class="code-box code-tall"><span class="muted">Encoded or decoded output appears here.</span></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 12. URL PARSER -->
+        <section class="tool-view" data-view="url" hidden>
+          <div class="field">
+            <label class="field-label" for="url-input">URL</label>
+            <input type="text" id="url-input" class="input mono" placeholder="https://api.example.com:8443/v2/events?env=prod&limit=50#section" autocomplete="off" spellcheck="false">
+          </div>
+          <div id="url-output" class="output-panel">
+            <div class="empty-state">Paste a URL to decompose scheme, host, port, path, fragment, and decoded query parameters.</div>
+          </div>
+        </section>
+
+        <!-- 13. UUID & ULID -->
+        <section class="tool-view" data-view="id" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="ID operation" id="id-op-group">
+              <button type="button" class="seg-btn is-active" data-id-op="generate">Generate</button>
+              <button type="button" class="seg-btn" data-id-op="inspect">Inspect</button>
+            </div>
+            <div id="id-gen-controls" class="toolbar-inline">
+              <div class="segmented" role="group" aria-label="ID kind" id="id-kind-group">
+                <button type="button" class="seg-btn is-active" data-id-kind="uuidv7">UUID v7</button>
+                <button type="button" class="seg-btn" data-id-kind="uuidv4">UUID v4</button>
+                <button type="button" class="seg-btn" data-id-kind="ulid">ULID</button>
+              </div>
+              <div class="inline-field">
+                <label class="field-label" for="id-count">Count</label>
+                <input type="number" id="id-count" class="input mono input-xs" min="1" max="100" value="5">
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="id-regen-btn">Regenerate</button>
+            </div>
+          </div>
+          <div id="id-inspect-controls" class="field" hidden>
+            <label class="field-label" for="id-input">UUID or ULID to Inspect</label>
+            <input type="text" id="id-input" class="input mono" placeholder="0193c8a4-7b10-7d2a-9a3f-8b4f12345678 or 01JFE8Z4K1..." autocomplete="off" spellcheck="false">
+          </div>
+          <div id="id-output" class="output-panel">
+            <div class="empty-state">Generate UUIDv4, UUIDv7, or ULID batches, or switch to Inspect to decode timestamp and version metadata.</div>
+          </div>
+        </section>
+
+        <!-- 14. CIDR & SUBNET -->
+        <section class="tool-view" data-view="cidr" hidden>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="cidr-input">CIDR Block (IPv4 or IPv6)</label>
+              <input type="text" id="cidr-input" class="input mono" placeholder="10.24.0.0/20 or 2001:db8::/32" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label class="field-label" for="cidr-contains">Check IP Membership <span class="muted">(optional)</span></label>
+              <input type="text" id="cidr-contains" class="input mono" placeholder="10.24.5.17" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div id="cidr-output" class="output-panel">
+            <div class="empty-state">Enter a CIDR block to compute network, broadcast, netmask, wildcard, usable host range, and address count.</div>
+          </div>
+        </section>
+
+        <!-- 15. TEXT & CASE -->
+        <section class="tool-view" data-view="text" hidden>
+          <div class="text-ops-bar" id="text-ops-group" role="group" aria-label="Text transformation">
+            <button type="button" class="chip-btn is-active" data-text-op="snake">snake_case</button>
+            <button type="button" class="chip-btn" data-text-op="camel">camelCase</button>
+            <button type="button" class="chip-btn" data-text-op="pascal">PascalCase</button>
+            <button type="button" class="chip-btn" data-text-op="kebab">kebab-case</button>
+            <button type="button" class="chip-btn" data-text-op="screaming">SCREAMING_SNAKE</button>
+            <button type="button" class="chip-btn" data-text-op="upper">UPPER</button>
+            <button type="button" class="chip-btn" data-text-op="lower">lower</button>
+            <button type="button" class="chip-btn" data-text-op="trim">Trim</button>
+            <button type="button" class="chip-btn" data-text-op="sort">Sort lines</button>
+            <button type="button" class="chip-btn" data-text-op="dedupe">Dedupe lines</button>
+            <button type="button" class="chip-btn" data-text-op="reverse">Reverse</button>
+            <button type="button" class="chip-btn" data-text-op="lines">Number lines</button>
+          </div>
+          <div class="split-2">
+            <div class="field">
+              <label class="field-label" for="text-input">Input Text</label>
+              <textarea id="text-input" class="textarea mono code-tall" rows="14" placeholder="Enter text or lines to transform…" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <div class="field-label-row">
+                <span class="field-label">Output</span>
+                <div id="text-stats" class="badge-row"></div>
+              </div>
+              <pre id="text-output" class="code-box code-tall"><span class="muted">Transformed text and byte/char/word/line counts appear here.</span></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 16. CHMOD & HTTP REF -->
+        <section class="tool-view" data-view="ref" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Reference mode" id="ref-kind-group">
+              <button type="button" class="seg-btn is-active" data-ref-kind="chmod">Chmod Calculator</button>
+              <button type="button" class="seg-btn" data-ref-kind="http">HTTP Status Codes</button>
+            </div>
+          </div>
+
+          <div id="ref-chmod-panel">
+            <div class="field">
+              <label class="field-label" for="ref-chmod-input">Octal or Symbolic Mode</label>
+              <input type="text" id="ref-chmod-input" class="input mono input-md" placeholder="0755 or rwxr-xr-x" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="chmod-matrix" id="chmod-matrix" aria-label="Unix permission bits">
+              <div class="chmod-row chmod-head">
+                <span>Scope</span>
+                <span>Read (4)</span>
+                <span>Write (2)</span>
+                <span>Exec (1)</span>
+              </div>
+              <div class="chmod-row">
+                <span class="chmod-scope">Owner (u)</span>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="256"> r</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="128"> w</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="64"> x</label>
+              </div>
+              <div class="chmod-row">
+                <span class="chmod-scope">Group (g)</span>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="32"> r</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="16"> w</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="8"> x</label>
+              </div>
+              <div class="chmod-row">
+                <span class="chmod-scope">Other (o)</span>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="4"> r</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="2"> w</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="1"> x</label>
+              </div>
+              <div class="chmod-row">
+                <span class="chmod-scope">Special</span>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="2048"> setuid</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="1024"> setgid</label>
+                <label class="chmod-check"><input type="checkbox" data-chmod-bit="512"> sticky</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="ref-http-panel" hidden>
+            <div class="field">
+              <label class="field-label" for="ref-http-input">Filter HTTP Status Codes</label>
+              <input type="search" id="ref-http-input" class="input mono" placeholder="Search by code or keyword (e.g. 429, rate, redirect, 502)…" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+
+          <div id="ref-output" class="output-panel">
+            <div class="empty-state">Enter a chmod value (e.g. <code>755</code>) or search HTTP status codes.</div>
+          </div>
+        </section>
+
+        <datalist id="tz-datalist">
+          <option value="UTC">
+          <option value="Local">
+          <option value="America/New_York">
+          <option value="America/Chicago">
+          <option value="America/Denver">
+          <option value="America/Los_Angeles">
+          <option value="Europe/London">
+          <option value="Europe/Berlin">
+          <option value="Europe/Paris">
+          <option value="Asia/Tokyo">
+          <option value="Asia/Singapore">
+          <option value="Australia/Sydney">
+        </datalist>
+      </main>
+    </div>
+  </div>
+
+  <!-- Cmd+K Command Palette Modal -->
+  <div class="palette-overlay" id="palette-overlay" hidden>
+    <div class="palette-dialog" role="dialog" aria-modal="true" aria-labelledby="palette-input">
+      <div class="palette-header">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5"/>
+          <path d="M10.5 10.5L14 14"/>
+        </svg>
+        <input type="text" id="palette-input" class="palette-input" placeholder="Switch tool (e.g. jwt, cert, cron, 429, yaml, cidr)…" autocomplete="off" spellcheck="false">
+        <kbd class="kbd kbd-sm">Esc</kbd>
+      </div>
+      <ul class="palette-list" id="palette-list" role="listbox"></ul>
+      <div class="palette-footer">
+        <span><kbd class="kbd kbd-sm">↑↓</kbd> navigate</span>
+        <span><kbd class="kbd kbd-sm">↵</kbd> select</span>
+        <span><kbd class="kbd kbd-sm">Esc</kbd> close</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
