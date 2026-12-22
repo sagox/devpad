@@ -215,6 +215,12 @@ go test -race -count=1 ./...
 make build
 ```
 
+## 相关本地优先工具
+
+- **[readme-visual-skill](https://github.com/sagox/readme-visual-skill)** — 离线 README 转换率审计（0–100）与深浅色自适应 SVG / 技术栈架构图生成器
+- **[thinkxray](https://github.com/sagox/thinkxray)** — 零配置扫描本地 `~/.claude`、`~/.codex`、`~/.gemini` 会话日志，定位 Token 浪费与死循环
+- **[planpeek](https://github.com/sagox/planpeek)** — 离线 SQL `EXPLAIN ANALYZE` 火焰图、行数误判检测与索引建议工具
+
 ## 开源许可
 
 [MIT](LICENSE)
