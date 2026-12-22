@@ -1,0 +1,10 @@
+{
+  "name": "devpad",
+  "version": "0.3.0",
+  "description": "Zero-egress single-binary Go developer workbench, auto-detecting Unix pipe, MCP JSON-RPC & SSE stream debugger, offline LLM token estimator, and Go-WASM playground.",
+  "author": "sagox",
+  "repository": "https://github.com/sagox/devpad",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

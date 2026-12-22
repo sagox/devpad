@@ -217,6 +217,12 @@ func (s *Server) routes() http.Handler {
 			s.handleProtectedAPI(w, r, s.handleText)
 		case "/api/ref":
 			s.handleProtectedAPI(w, r, s.handleRef)
+		case "/api/mcp-inspect":
+			s.handleProtectedAPI(w, r, s.handleMCPInspect)
+		case "/api/sse":
+			s.handleProtectedAPI(w, r, s.handleSSE)
+		case "/api/tokens":
+			s.handleProtectedAPI(w, r, s.handleTokens)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeError(w, http.StatusNotFound, "endpoint not found")
@@ -647,3 +653,50 @@ func (s *Server) handleRef(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("unsupported ref kind %q: expected chmod or http", req.Kind))
 	}
 }
+
+func (s *Server) handleMCPInspect(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Input string `json:"input"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	res, err := tools.InspectMCP(req.Input)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Input string `json:"input"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	res, err := tools.DecodeSSE(req.Input)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Input string `json:"input"`
+		Model string `json:"model"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	res, err := tools.EstimateTokens(req.Input, req.Model)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+

@@ -288,6 +288,43 @@ func Dispatch(path string, bodyJSON string, now time.Time) (statusCode int, resp
 				fmt.Sprintf("unsupported ref kind %q: expected chmod or http", req.Kind),
 			)
 		}
+	case "/api/mcp-inspect":
+		var req struct {
+			Input string `json:"input"`
+		}
+		if code, errResp, ok := decodeJSON(bodyJSON, &req); !ok {
+			return code, errResp
+		}
+		res, err := tools.InspectMCP(req.Input)
+		if err != nil {
+			return encodeError(http.StatusBadRequest, err.Error())
+		}
+		return encodeJSON(http.StatusOK, res)
+	case "/api/sse":
+		var req struct {
+			Input string `json:"input"`
+		}
+		if code, errResp, ok := decodeJSON(bodyJSON, &req); !ok {
+			return code, errResp
+		}
+		res, err := tools.DecodeSSE(req.Input)
+		if err != nil {
+			return encodeError(http.StatusBadRequest, err.Error())
+		}
+		return encodeJSON(http.StatusOK, res)
+	case "/api/tokens":
+		var req struct {
+			Input string `json:"input"`
+			Model string `json:"model"`
+		}
+		if code, errResp, ok := decodeJSON(bodyJSON, &req); !ok {
+			return code, errResp
+		}
+		res, err := tools.EstimateTokens(req.Input, req.Model)
+		if err != nil {
+			return encodeError(http.StatusBadRequest, err.Error())
+		}
+		return encodeJSON(http.StatusOK, res)
 	default:
 		return encodeError(http.StatusNotFound, "endpoint not found")
 	}

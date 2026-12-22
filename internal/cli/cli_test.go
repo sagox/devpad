@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net/http"
 	"os"
@@ -489,3 +490,53 @@ func TestErrorExitCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestAIMCPAndSSECommands(t *testing.T) {
+	t.Run("mcp-inspect json", func(t *testing.T) {
+		in := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"decode_jwt","arguments":{"token":"x"}}}`
+		code, out, errOut := runCLI(t, []string{"mcp-inspect", "--json"}, in, false, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, `"decode_jwt"`) {
+			t.Fatalf("mcp-inspect failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+	})
+
+	t.Run("sse json", func(t *testing.T) {
+		in := "data: {\"choices\":[{\"delta\":{\"content\":\"hi \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"mcp\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n"
+		code, out, errOut := runCLI(t, []string{"sse", "--json"}, in, false, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, `"text": "hi mcp"`) {
+			t.Fatalf("sse failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+	})
+
+	t.Run("tokens --model claude", func(t *testing.T) {
+		code, out, errOut := runCLI(t, []string{"tokens", "--model", "claude", "--json", "Estimate tokens for this MCP call."}, "", true, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, `"claude-sonnet-4.5"`) {
+			t.Fatalf("tokens failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+	})
+
+	t.Run("mcp stdio server ndjson and content-length", func(t *testing.T) {
+		ndjsonIn := strings.Join([]string{
+			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`,
+			`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+			`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+			`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"estimate_llm_tokens","arguments":{"input":"hello world","model":"gpt-4o"}}}`,
+		}, "\n") + "\n"
+		code, out, errOut := runCLI(t, []string{"mcp"}, ndjsonIn, false, false)
+		if code != 0 || errOut != "" {
+			t.Fatalf("mcp ndjson failed: code=%d err=%q", code, errOut)
+		}
+		if !strings.Contains(out, `"serverInfo"`) || !strings.Contains(out, `"inspect_payload"`) || !strings.Contains(out, `gpt-4o`) {
+			t.Fatalf("unexpected mcp ndjson output: %q", out)
+		}
+
+		// Content-Length framing
+		reqBody := `{"jsonrpc":"2.0","id":7,"method":"ping"}`
+		clIn := fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(reqBody), reqBody)
+		code, out, errOut = runCLI(t, []string{"mcp"}, clIn, false, false)
+		if code != 0 || errOut != "" || !strings.HasPrefix(out, "Content-Length: ") {
+			t.Fatalf("mcp content-length failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+	})
+}
+

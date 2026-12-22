@@ -51,7 +51,36 @@
     2
   );
 
+  const SAMPLE_MCP = [
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","clientInfo":{"name":"claude-code","version":"1.0"}}}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"decode_jwt","arguments":{"token":"eyJhbGciOiJIUzI1NiJ9.e30.sig"}}}',
+    '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"JWT decoded offline"}]}}'
+  ].join('\n');
+
+  const SAMPLE_SSE = [
+    'event: message_start',
+    'data: {"type":"message_start","message":{"model":"claude-sonnet-4.5","usage":{"input_tokens":142}}}',
+    '',
+    'event: content_block_delta',
+    'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"All 19 tools run "}}',
+    '',
+    'event: content_block_delta',
+    'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"100% offline in zero-egress Go/WASM."}}',
+    '',
+    'event: message_delta',
+    'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":18}}',
+    '',
+    'event: message_stop',
+    'data: {"type":"message_stop"}'
+  ].join('\n');
+
+  const SAMPLE_TOKENS =
+    'System: You are an offline security & protocol auditor.\n' +
+    'Inspect this MCP JSON-RPC 2.0 tool call and verify zero network egress across 127.0.0.1 and browser WebAssembly.';
+
   const INSPECT_SAMPLES = {
+    mcp: SAMPLE_MCP,
+    sse: SAMPLE_SSE,
     jwt: SAMPLE_JWT,
     cert: SAMPLE_CERT,
     cron: '*/15 9-17 * * 1-5',
@@ -399,6 +428,8 @@
   /* ---------- Tool Implementations ---------- */
 
   const INSPECT_ROUTE_MAP = {
+    mcp: { tool: 'mcp', label: 'MCP & Tool-Call Inspector', apply: (v) => { $('mcp-input').value = v; } },
+    sse: { tool: 'sse', label: 'SSE Stream Decoder', apply: (v) => { $('sse-input').value = v; } },
     jwt: { tool: 'jwt', label: 'JWT Debugger', apply: (v) => { $('jwt-token').value = v; } },
     x509: { tool: 'cert', label: 'X.509 Cert Inspector', apply: (v) => { $('cert-pem').value = v; } },
     cert: { tool: 'cert', label: 'X.509 Cert Inspector', apply: (v) => { $('cert-pem').value = v; } },
@@ -1210,15 +1241,235 @@
     $('ref-http-panel').hidden = kind !== 'http';
   }
 
-  /* ---------- Tool Registry (16 Tools) ---------- */
+  function renderMcpOutput(data) {
+    const container = $('mcp-output');
+    clearNode(container);
+
+    const statusBar = el('div', { className: 'summary-banner' });
+    const badges = el('div', { className: 'badge-row' });
+    if (data.format) badges.appendChild(badge(data.format, 'accent'));
+    badges.appendChild(badge(`${data.frame_count || 0} frame(s)`, 'neutral'));
+    if (data.method_count) badges.appendChild(badge(`${data.method_count} method(s)`, 'neutral'));
+    if (data.issue_count > 0) {
+      badges.appendChild(badge(`${data.issue_count} schema/protocol issue(s)`, 'warning'));
+    } else {
+      badges.appendChild(badge('Schema valid', 'success'));
+    }
+    statusBar.appendChild(badges);
+    container.appendChild(statusBar);
+
+    const toolNames = Array.isArray(data.tool_names) ? data.tool_names : [];
+    if (toolNames.length > 0) {
+      const chips = el('div', { className: 'chip-list' });
+      for (const name of toolNames) {
+        chips.appendChild(el('span', { className: 'chip-tag', textContent: name }));
+      }
+      container.appendChild(
+        el('div', { className: 'card' },
+          el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Detected Tools (${toolNames.length})` })),
+          el('div', { className: 'card-body' }, chips)
+        )
+      );
+    }
+
+    const issues = Array.isArray(data.issues) ? data.issues : [];
+    if (issues.length > 0) {
+      const list = el('div', { className: 'id-list' });
+      for (const iss of issues) {
+        list.appendChild(el('div', { className: 'id-row' }, el('span', { className: 'mono-cell', textContent: iss })));
+      }
+      container.appendChild(
+        el('div', { className: 'card' },
+          el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Validation Issues (${issues.length})` })),
+          list
+        )
+      );
+    }
+
+    const frames = Array.isArray(data.frames) ? data.frames : [];
+    if (frames.length > 0) {
+      const table = el('table', { className: 'data-table' });
+      table.appendChild(
+        el('thead', null, el('tr', null, el('th', null, '#'), el('th', null, 'Kind'), el('th', null, 'ID'), el('th', null, 'Summary')))
+      );
+      const tbody = el('tbody');
+      for (const f of frames) {
+        const variant = f.kind === 'error' ? 'danger' : f.kind === 'request' ? 'accent' : f.kind === 'response' ? 'success' : 'neutral';
+        tbody.appendChild(
+          el('tr', null,
+            el('td', { className: 'mono-cell', textContent: String(f.index || '') }),
+            el('td', null, badge(f.kind || 'unknown', variant)),
+            el('td', { className: 'mono-cell', textContent: f.id || '—' }),
+            el('td', { className: 'mono-cell', textContent: f.summary || '' })
+          )
+        );
+      }
+      table.appendChild(tbody);
+      container.appendChild(
+        el('div', { className: 'card' },
+          el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Decoded Frames (${frames.length})` })),
+          el('div', { className: 'table-wrap' }, table)
+        )
+      );
+    }
+
+    if (data.formatted) {
+      container.appendChild(renderCodeCard('Pretty JSON Frames', data.formatted));
+    }
+    state.lastCopyText.mcp = data.formatted || JSON.stringify(data, null, 2);
+  }
+
+  function renderSseOutput(data) {
+    const container = $('sse-output');
+    clearNode(container);
+
+    const statusBar = el('div', { className: 'summary-banner' });
+    const badges = el('div', { className: 'badge-row' });
+    if (data.flavor) badges.appendChild(badge(data.flavor, 'accent'));
+    badges.appendChild(badge(`${data.event_count || 0} event(s)`, 'neutral'));
+    if (data.model) badges.appendChild(badge(data.model, 'neutral'));
+    if (data.finish_reason) badges.appendChild(badge(`finish: ${data.finish_reason}`, 'neutral'));
+    if (data.done) badges.appendChild(badge('[DONE]', 'success'));
+    statusBar.appendChild(badges);
+    container.appendChild(statusBar);
+
+    if (data.reasoning) {
+      container.appendChild(renderCodeCard('Reassembled Reasoning / Thinking', data.reasoning));
+    }
+    if (data.text) {
+      container.appendChild(renderCodeCard('Reassembled Assistant Text', data.text));
+    }
+
+    const toolCalls = Array.isArray(data.tool_calls) ? data.tool_calls : [];
+    if (toolCalls.length > 0) {
+      const table = el('table', { className: 'data-table' });
+      table.appendChild(
+        el('thead', null, el('tr', null, el('th', null, '#'), el('th', null, 'Tool'), el('th', null, 'Call ID'), el('th', null, 'Arguments')))
+      );
+      const tbody = el('tbody');
+      for (const tc of toolCalls) {
+        tbody.appendChild(
+          el('tr', null,
+            el('td', { className: 'mono-cell', textContent: String(tc.index ?? '') }),
+            el('td', { className: 'mono-cell', textContent: tc.name || '' }),
+            el('td', { className: 'mono-cell', textContent: tc.id || '—' }),
+            el('td', { className: 'mono-cell', textContent: tc.arguments || '' })
+          )
+        );
+      }
+      table.appendChild(tbody);
+      container.appendChild(
+        el('div', { className: 'card' },
+          el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Reassembled Tool Calls (${toolCalls.length})` })),
+          el('div', { className: 'table-wrap' }, table)
+        )
+      );
+    }
+
+    if (data.usage) {
+      container.appendChild(renderCodeCard('Token Usage Metadata', data.usage));
+    }
+
+    const events = Array.isArray(data.events) ? data.events : [];
+    if (events.length > 0) {
+      const table = el('table', { className: 'data-table' });
+      table.appendChild(
+        el('thead', null, el('tr', null, el('th', null, '#'), el('th', null, 'Event'), el('th', null, 'Payload Preview')))
+      );
+      const tbody = el('tbody');
+      for (const ev of events.slice(0, 60)) {
+        const preview = (ev.data || '').length > 140 ? `${ev.data.slice(0, 140)}…` : (ev.data || '');
+        tbody.appendChild(
+          el('tr', null,
+            el('td', { className: 'mono-cell', textContent: String(ev.index || '') }),
+            el('td', null, badge(ev.event || 'message', ev.done ? 'success' : 'neutral')),
+            el('td', { className: 'mono-cell', textContent: preview })
+          )
+        );
+      }
+      table.appendChild(tbody);
+      container.appendChild(
+        el('div', { className: 'card' },
+          el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Event Timeline (${events.length})` })),
+          el('div', { className: 'table-wrap' }, table)
+        )
+      );
+    }
+
+    state.lastCopyText.sse = data.text || JSON.stringify(data, null, 2);
+  }
+
+  function renderTokensOutput(data) {
+    const container = $('tokens-output');
+    clearNode(container);
+
+    const statusBar = el('div', { className: 'summary-banner' });
+    const badges = el('div', { className: 'badge-row' });
+    badges.appendChild(badge(`~${data.estimated_tokens || 0} tokens`, 'accent'));
+    if (data.content_profile) badges.appendChild(badge(data.content_profile, 'neutral'));
+    if (data.chars_per_token) badges.appendChild(badge(`${data.chars_per_token} chars/tok`, 'neutral'));
+    statusBar.appendChild(badges);
+    if (data.estimate_note) {
+      statusBar.appendChild(el('span', { className: 'muted', textContent: data.estimate_note }));
+    }
+    container.appendChild(statusBar);
+
+    container.appendChild(renderKVGrid([
+      { key: 'Estimated Tokens', value: data.estimated_tokens },
+      { key: 'Bytes', value: data.bytes },
+      { key: 'Characters', value: data.chars },
+      { key: 'Words', value: data.words },
+      { key: 'Lines', value: data.lines },
+      { key: 'Chars / Token', value: data.chars_per_token }
+    ]));
+
+    const models = Array.isArray(data.models) ? data.models : [];
+    if (models.length > 0) {
+      const table = el('table', { className: 'data-table' });
+      table.appendChild(
+        el('thead', null, el('tr', null,
+          el('th', null, 'Model'),
+          el('th', null, 'Provider'),
+          el('th', null, 'Context Window'),
+          el('th', null, 'Context %'),
+          el('th', null, 'Input Cost'),
+          el('th', null, 'Output Cost')
+        ))
+      );
+      const tbody = el('tbody');
+      for (const m of models) {
+        tbody.appendChild(
+          el('tr', null,
+            el('td', { className: 'mono-cell', textContent: m.model || '' }),
+            el('td', { className: 'muted', textContent: m.provider || '' }),
+            el('td', { className: 'mono-cell', textContent: Number(m.context_window || 0).toLocaleString() }),
+            el('td', { className: 'mono-cell', textContent: `${Number(m.context_pct || 0).toFixed(3)}%` }),
+            el('td', { className: 'mono-cell', textContent: `$${Number(m.input_cost_usd || 0).toFixed(6)}` }),
+            el('td', { className: 'mono-cell', textContent: `$${Number(m.output_cost_usd || 0).toFixed(6)}` })
+          )
+        );
+      }
+      table.appendChild(tbody);
+      container.appendChild(
+        el('div', { className: 'card' },
+          el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Frontier Model Cost & Context (${models.length})` })),
+          el('div', { className: 'table-wrap' }, table)
+        )
+      );
+    }
+
+    state.lastCopyText.tokens = JSON.stringify(data, null, 2);
+  }
+
+  /* ---------- Tool Registry (19 Tools) ---------- */
 
   const TOOLS = {
     inspect: {
       id: 'inspect',
       name: 'Auto-Inspect',
       category: 'Inspect',
-      keywords: 'auto detect smart paste jwt cert pem cron timestamp cidr uuid ulid json url base64',
-      desc: 'Paste any token, cert, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.',
+      keywords: 'auto detect smart paste mcp sse json-rpc jwt cert pem cron timestamp cidr uuid ulid json url base64',
+      desc: 'Paste any JWT, cert, SSE stream, MCP JSON-RPC, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.',
       focusId: 'inspect-input',
       async run() {
         const input = $('inspect-input').value.trim();
@@ -1233,13 +1484,108 @@
         if (data) renderInspectOutput(data, input);
       },
       loadSample() {
-        $('inspect-input').value = SAMPLE_JWT;
+        $('inspect-input').value = SAMPLE_MCP;
       },
       clear() {
         $('inspect-input').value = '';
         clearNode($('inspect-output'));
         $('inspect-output').appendChild(emptyState('Paste input above or click Load sample to auto-detect and decode.'));
         state.lastCopyText.inspect = '';
+      }
+    },
+
+    mcp: {
+      id: 'mcp',
+      name: 'MCP & Tool-Call Inspector',
+      category: 'AI & MCP',
+      keywords: 'mcp jsonrpc json-rpc tool call inputschema openai anthropic claude cursor codex stdio',
+      desc: 'Decode and validate MCP JSON-RPC 2.0 frames (single, batch, NDJSON, Content-Length) and OpenAI/Anthropic tool-call schemas offline.',
+      focusId: 'mcp-input',
+      async run() {
+        const input = $('mcp-input').value.trim();
+        if (!input) {
+          showError('');
+          clearNode($('mcp-output'));
+          $('mcp-output').appendChild(emptyState('Paste single/batch JSON-RPC 2.0 frames, NDJSON logs, Content-Length stdio traces, or OpenAI/Anthropic tool schemas.'));
+          state.lastCopyText.mcp = '';
+          return;
+        }
+        const data = await apiPost('mcp', '/api/mcp-inspect', { input });
+        if (data) renderMcpOutput(data);
+      },
+      loadSample() {
+        $('mcp-input').value = SAMPLE_MCP;
+      },
+      clear() {
+        $('mcp-input').value = '';
+        clearNode($('mcp-output'));
+        $('mcp-output').appendChild(emptyState('Paste single/batch JSON-RPC 2.0 frames, NDJSON logs, Content-Length stdio traces, or OpenAI/Anthropic tool schemas.'));
+        state.lastCopyText.mcp = '';
+      }
+    },
+
+    sse: {
+      id: 'sse',
+      name: 'SSE Stream Decoder',
+      category: 'AI & MCP',
+      keywords: 'sse server sent events stream openai anthropic gemini mcp chunk delta tool_calls',
+      desc: 'Parse raw text/event-stream (SSE) LLM/MCP streams and reassemble assistant text, reasoning, tool calls, and event timeline.',
+      focusId: 'sse-input',
+      async run() {
+        const input = $('sse-input').value.trim();
+        if (!input) {
+          showError('');
+          clearNode($('sse-output'));
+          $('sse-output').appendChild(emptyState('Paste OpenAI, Anthropic, Gemini, or MCP SSE chunks to reassemble streamed text, reasoning, tool calls, and event timeline.'));
+          state.lastCopyText.sse = '';
+          return;
+        }
+        const data = await apiPost('sse', '/api/sse', { input });
+        if (data) renderSseOutput(data);
+      },
+      loadSample() {
+        $('sse-input').value = SAMPLE_SSE;
+      },
+      clear() {
+        $('sse-input').value = '';
+        clearNode($('sse-output'));
+        $('sse-output').appendChild(emptyState('Paste OpenAI, Anthropic, Gemini, or MCP SSE chunks to reassemble streamed text, reasoning, tool calls, and event timeline.'));
+        state.lastCopyText.sse = '';
+      }
+    },
+
+    tokens: {
+      id: 'tokens',
+      name: 'LLM Token & Cost',
+      category: 'AI & MCP',
+      keywords: 'llm token counter cost estimator context window claude gpt gemini deepseek bpe prompt',
+      desc: 'Estimate BPE token count, context window percentage, and frontier model API costs offline with zero tokenizer downloads.',
+      focusId: 'tokens-input',
+      async run() {
+        const input = $('tokens-input').value;
+        if (!input) {
+          showError('');
+          clearNode($('tokens-output'));
+          $('tokens-output').appendChild(emptyState('Paste text or JSON above to compute deterministic offline BPE token estimates, context % usage, and API cost per model.'));
+          state.lastCopyText.tokens = '';
+          return;
+        }
+        const data = await apiPost('tokens', '/api/tokens', {
+          input,
+          model: $('tokens-model').value.trim()
+        });
+        if (data) renderTokensOutput(data);
+      },
+      loadSample() {
+        $('tokens-model').value = '';
+        $('tokens-input').value = SAMPLE_TOKENS;
+      },
+      clear() {
+        $('tokens-model').value = '';
+        $('tokens-input').value = '';
+        clearNode($('tokens-output'));
+        $('tokens-output').appendChild(emptyState('Paste text or JSON above to compute deterministic offline BPE token estimates, context % usage, and API cost per model.'));
+        state.lastCopyText.tokens = '';
       }
     },
 
@@ -2338,6 +2684,16 @@
       runNow('ref');
     });
     $('ref-http-input').addEventListener('input', () => scheduleRun('ref'));
+
+    // 17. MCP & Tool-Call Inspector
+    $('mcp-input').addEventListener('input', () => scheduleRun('mcp'));
+
+    // 18. SSE Stream Decoder
+    $('sse-input').addEventListener('input', () => scheduleRun('sse'));
+
+    // 19. LLM Token & Cost Estimator
+    $('tokens-input').addEventListener('input', () => scheduleRun('tokens'));
+    $('tokens-model').addEventListener('input', () => scheduleRun('tokens'));
   }
 
   function init() {

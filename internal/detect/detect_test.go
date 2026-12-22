@@ -244,6 +244,20 @@ func TestInspectAllDetectors(t *testing.T) {
 			t.Fatalf("unexpected text stats/hashes: %+v", tr)
 		}
 	})
+
+	t.Run("sse stream and mcp json-rpc", func(t *testing.T) {
+		sseIn := "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n"
+		sseRes := Inspect(sseIn, now)
+		if sseRes.Kind != "sse" || sseRes.Confidence != 0.97 {
+			t.Fatalf("expected sse detection, got %+v", sseRes)
+		}
+
+		mcpIn := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inspect_payload","arguments":{"input":"abc"}}}`
+		mcpRes := Inspect(mcpIn, now)
+		if mcpRes.Kind != "mcp" || mcpRes.Confidence != 0.97 {
+			t.Fatalf("expected mcp detection, got %+v", mcpRes)
+		}
+	})
 }
 
 func TestInspectFalsePositivesRejected(t *testing.T) {
