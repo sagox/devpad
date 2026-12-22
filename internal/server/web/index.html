@@ -66,6 +66,22 @@
             </button>
           </div>
 
+          <div class="nav-group" data-group="AI &amp; MCP">
+            <div class="nav-group-label">AI &amp; MCP</div>
+            <button type="button" class="nav-item" data-tool="mcp">
+              <span class="nav-item-label">MCP &amp; Tool-Call Inspector</span>
+              <span class="nav-item-tag">new</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="sse">
+              <span class="nav-item-label">SSE Stream Decoder</span>
+              <span class="nav-item-tag">new</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="tokens">
+              <span class="nav-item-label">LLM Token &amp; Cost</span>
+              <span class="nav-item-tag">new</span>
+            </button>
+          </div>
+
           <div class="nav-group" data-group="Security &amp; Auth">
             <div class="nav-group-label">Security &amp; Auth</div>
             <button type="button" class="nav-item" data-tool="jwt">
@@ -141,7 +157,7 @@
         <div class="tool-header">
           <div class="tool-header-meta">
             <h1 class="tool-title" id="active-tool-title">Auto-Inspect</h1>
-            <p class="tool-desc" id="active-tool-desc">Paste any token, cert, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.</p>
+            <p class="tool-desc" id="active-tool-desc">Paste any JWT, cert, SSE stream, MCP JSON-RPC, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.</p>
           </div>
           <div class="tool-actions">
             <button type="button" class="btn btn-subtle" id="btn-sample">Load sample</button>
@@ -159,6 +175,8 @@
             <div class="field-label-row">
               <label class="field-label" for="inspect-input">Paste anything</label>
               <div class="chip-row" id="inspect-quick-chips">
+                <button type="button" class="chip-btn" data-inspect-sample="mcp">MCP JSON-RPC</button>
+                <button type="button" class="chip-btn" data-inspect-sample="sse">SSE Stream</button>
                 <button type="button" class="chip-btn" data-inspect-sample="jwt">JWT</button>
                 <button type="button" class="chip-btn" data-inspect-sample="cert">PEM Cert</button>
                 <button type="button" class="chip-btn" data-inspect-sample="cron">Cron</button>
@@ -170,7 +188,7 @@
                 <button type="button" class="chip-btn" data-inspect-sample="base64">Base64</button>
               </div>
             </div>
-            <textarea id="inspect-input" class="textarea mono" rows="6" placeholder="Paste a JWT, X.509 PEM certificate, cron expression, Unix timestamp, IPv4/IPv6 CIDR, UUID/ULID, JSON, URL, or Base64…" spellcheck="false"></textarea>
+            <textarea id="inspect-input" class="textarea mono" rows="6" placeholder="Paste a JWT, X.509 PEM certificate, SSE stream, MCP JSON-RPC, cron expression, Unix timestamp, IPv4/IPv6 CIDR, UUID/ULID, JSON, URL, or Base64…" spellcheck="false"></textarea>
           </div>
           <div id="inspect-output" class="output-panel">
             <div class="empty-state">Paste input above or click <strong>Load sample</strong> to auto-detect and decode.</div>
@@ -578,6 +596,45 @@
 
           <div id="ref-output" class="output-panel">
             <div class="empty-state">Enter a chmod value (e.g. <code>755</code>) or search HTTP status codes.</div>
+          </div>
+        </section>
+
+        <!-- 17. MCP & TOOL-CALL INSPECTOR -->
+        <section class="tool-view" data-view="mcp" hidden>
+          <div class="field">
+            <label class="field-label" for="mcp-input">MCP JSON-RPC 2.0 / NDJSON / Content-Length / LLM Tool Schema</label>
+            <textarea id="mcp-input" class="textarea mono" rows="7" placeholder='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inspect_payload","arguments":{"input":"..."}}}' spellcheck="false"></textarea>
+          </div>
+          <div id="mcp-output" class="output-panel">
+            <div class="empty-state">Paste single/batch JSON-RPC 2.0 frames, NDJSON logs, Content-Length stdio traces, or OpenAI/Anthropic tool schemas.</div>
+          </div>
+        </section>
+
+        <!-- 18. SSE STREAM DECODER -->
+        <section class="tool-view" data-view="sse" hidden>
+          <div class="field">
+            <label class="field-label" for="sse-input">Raw Server-Sent Events (text/event-stream)</label>
+            <textarea id="sse-input" class="textarea mono" rows="7" placeholder="event: content_block_delta&#10;data: {&quot;type&quot;:&quot;content_block_delta&quot;,&quot;delta&quot;:{&quot;type&quot;:&quot;text_delta&quot;,&quot;text&quot;:&quot;Hello&quot;}}" spellcheck="false"></textarea>
+          </div>
+          <div id="sse-output" class="output-panel">
+            <div class="empty-state">Paste OpenAI, Anthropic, Gemini, or MCP SSE chunks to reassemble streamed text, reasoning, tool calls, and event timeline.</div>
+          </div>
+        </section>
+
+        <!-- 19. LLM TOKEN & COST ESTIMATOR -->
+        <section class="tool-view" data-view="tokens" hidden>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="tokens-model">Filter Model / Provider <span class="muted">(optional)</span></label>
+              <input type="text" id="tokens-model" class="input mono" placeholder="e.g. claude, gpt, gemini, deepseek" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="tokens-input">Prompt, Code, or JSON Payload</label>
+            <textarea id="tokens-input" class="textarea mono" rows="7" placeholder="Paste system prompt, context window document, or JSON payload to estimate tokens and frontier API costs offline…" spellcheck="false"></textarea>
+          </div>
+          <div id="tokens-output" class="output-panel">
+            <div class="empty-state">Paste text or JSON above to compute deterministic offline BPE token estimates, context % usage, and API cost per model.</div>
           </div>
         </section>
 

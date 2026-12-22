@@ -7,26 +7,28 @@
 [![Go Reference](https://img.shields.io/badge/Go-1.24%2B-00ADD8)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**7.1 MB の単一バイナリで動作する、完全オフライン（外部通信ゼロ）の開発者向けワークベンチ**です。ターミナルとローカルブラウザの両方で利用できます。
+**7.2 MB の単一バイナリで動作する、完全オフライン（外部通信ゼロ）の開発者＆AIプロトコル・ワークベンチ**です。ターミナル、ローカルブラウザ、コーディングエージェントから利用できます。
 
-クリップボードの内容をそのままパイプ（`pbpaste | devpad`）すれば 5 ms 未満で入力形式を自動判定してデコードします。`devpad ui` を実行すれば、`127.0.0.1` に埋め込まれた `Cmd+K` 対応のワークベンチが即座に起動します。Docker、Electron、.NET ランタイム、外部 CDN は一切不要で、本番環境の JWT や秘密証明書を外部サイトに貼り付ける必要もありません。
+クリップボードの内容をそのままパイプ（`pbpaste | devpad`）すれば 5 ms 未満で自動判定してデコードします。**MCP JSON-RPC 2.0 フレーム、OpenAI/Anthropic/Gemini SSE ストリーム、LLM トークン/コスト試算、JWT、X.509 証明書、Cron、CIDR、JSON/YAML/TOML** に対応し、`devpad ui`（`127.0.0.1` `Cmd+K` UI）および `devpad mcp`（オフライン MCP stdio サーバー）を搭載しています。
 
-**[ブラウザ上のライブデモを試す](https://sagox.github.io/devpad/)**（インストール不要・ローカル完結）
+**[ブラウザ上のライブデモを試す](https://sagox.github.io/devpad/)**（インストール不要・Go-WASM でローカル完結） · [Agent Skill](SKILL.md)
+
+![MCP JSON-RPC、SSE ストリーム、LLM トークン、JWT をオフラインで解析する devpad ライブデモ](docs/screenshots/hero.gif)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ui-light.png">
-  <img alt="HS256 署名検証済みの JWT Debugger を表示する devpad オフラインローカルワークベンチ" src="docs/screenshots/ui-dark.png">
+  <img alt="AI & MCP ツールと JWT Debugger を表示する devpad オフラインローカルワークベンチ" src="docs/screenshots/ui-dark.png">
 </picture>
 
 ## devpad を選ぶ理由
 
-| ツール | ランタイム / フットプリント | Unix パイプ (`stdin`) | ローカル Web UI | オフライン / 外部通信ゼロ |
-|---|---|---|---|---|
-| **devpad** | **7.1 MB 静的 Go バイナリ**（直接依存 2 個・推移的依存 0 個、`CGO_ENABLED=0`） | 自動判定 + 19 サブコマンド | 埋め込み `127.0.0.1` (`Cmd+K`) | 厳格な CSP とループバック限定バインドで保証 |
-| `it-tools` | Docker / Node + Vue Web スタック | 非対応 | 対応 | セルフホストが必要 |
-| `DevToys` | .NET ランタイム デスクトップアプリ | 一部対応 | ネイティブ GUI | 対応 |
-| `jwt.io` などの Web ツール | クラウド SaaS サイト | 非対応 | ブラウザ | サードパーティオリジン上で実行・送信 |
+| ツール | ランタイム / フットプリント | Unix パイプ (`stdin`) | AI / MCP / SSE ツール | ローカル Web UI | オフライン / 外部通信ゼロ |
+|---|---|---|---|---|---|
+| **devpad** | **7.2 MB 静的 Go バイナリ**（直接依存 2 個・推移的依存 0 個、`CGO_ENABLED=0`） | 自動判定 + 22 サブコマンド | **MCP JSON-RPC、SSE デコーダ、LLM トークン、`devpad mcp`** | 埋め込み `127.0.0.1` (`Cmd+K`) + Go-WASM | 厳格な CSP とループバック限定バインドで保証 |
+| `it-tools` | Docker / Node + Vue Web スタック | 非対応 | 非対応 | 対応 | セルフホストが必要 |
+| `DevToys` | .NET ランタイム デスクトップアプリ | 一部対応 | 非対応 | ネイティブ GUI | 対応 |
+| `jwt.io` などの Web ツール | クラウド SaaS サイト | 非対応 | 非対応 | ブラウザ | サードパーティオリジン上で実行・送信 |
 
 ## クイックスタート
 
@@ -35,6 +37,9 @@
 ```bash
 # Homebrew (macOS & Linux)
 brew install sagox/tap/devpad
+
+# Agent Skill (Claude Code, Codex, Cursor, OpenCode, Antigravity)
+npx skills add sagox/devpad
 
 # シェルインストーラー (Linux & macOS、GitHub Releases の SHA-256 を検証)
 curl -fsSL https://raw.githubusercontent.com/sagox/devpad/main/install.sh | sh
@@ -56,8 +61,13 @@ make build
 ### 1. 標準入力からの自動判定
 
 ```bash
-# macOS: pbpaste | devpad
-# Linux: xclip -o -selection clipboard | devpad
+# MCP JSON-RPC 2.0 フレームやツールスキーマを自動解析
+printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"decode_jwt","arguments":{"token":"..."}}}' | devpad
+
+# OpenAI / Anthropic / Gemini / MCP SSE ストリームを自動再構成
+cat stream.txt | devpad
+
+# JWT、PEM 証明書、Cron、CIDR、タイムスタンプ、ULID、Base64 をデコード
 printf 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfNDJhIiwiZW1haWwiOiJkZXZAZXhhbXBsZS5jb20iLCJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3OTcxODAwMDAsImV4cCI6MTc5NzI2NjQwMH0.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk' | devpad
 ```
 
@@ -85,45 +95,6 @@ Payload:
 }
 ```
 
-Cron 式、CIDR ブロック、X.509 PEM 証明書、Unix タイムスタンプ、UUIDv7/ULID、URL、JSON、Base64 文字列などをパイプすれば、`devpad` が種類を自動で分類して解析結果を表示します：
-
-```bash
-printf '*/15 9-17 * * 1-5' | devpad
-```
-
-```text
-Detected: CRON (92% confidence)
-Summary:  Cron (*/15 9-17 * * 1-5): Every 15 minutes, between 09:00 and 17:59, Monday through Friday
-
-Expression:  */15 9-17 * * 1-5
-Description: Every 15 minutes, between 09:00 and 17:59, Monday through Friday
-
-Next Runs:
-   1. 2026-12-14T09:00:00Z       (in 15h 13m)
-   2. 2026-12-14T09:15:00Z       (in 15h 28m)
-   3. 2026-12-14T09:30:00Z       (in 15h 43m)
-   4. 2026-12-14T09:45:00Z       (in 15h 58m)
-   5. 2026-12-14T10:00:00Z       (in 16h 13m)
-```
-
-```bash
-printf '10.24.0.0/20' | devpad
-```
-
-```text
-Detected: CIDR (97% confidence)
-Summary:  IPv4 CIDR 10.24.0.0/20 (4094 usable hosts, private)
-
-  CIDR:      10.24.0.0/20 (IPv4, private)
-  Network:   10.24.0.0
-  Broadcast: 10.24.15.255
-  Netmask:   255.255.240.0
-  Wildcard:  0.0.15.255
-  Range:     10.24.0.1 - 10.24.15.254
-  Total:     4096
-  Usable:    4094
-```
-
 ### 2. オフラインローカルワークベンチの起動
 
 ```bash
@@ -131,11 +102,37 @@ devpad ui
 # devpad UI running at http://127.0.0.1:7890 (offline · zero egress · Ctrl+C to stop)
 ```
 
-`Cmd+K` / `Ctrl+K` でツールを切り替え、`Cmd+Enter` / `Ctrl+Enter` で即座に実行できます。バインドアドレスの変更には `--addr 127.0.0.1:8080`、ブラウザの自動起動には `--open` を指定してください。
+`Cmd+K` / `Ctrl+K` で全 19 ツールを切り替え、`Cmd+Enter` / `Ctrl+Enter` で即座に実行できます。バインドアドレスの変更には `--addr 127.0.0.1:8080`、ブラウザの自動起動には `--open` を指定してください。
 
-### 3. スクリプト連携向け CLI サブコマンド（全コマンドで `--json` 対応）
+### 3. オフライン MCP サーバー（`devpad mcp`）＆ Agent Skill
+
+Claude Code、Codex、Cursor、Antigravity に外部通信ゼロの MCP stdio サーバーとして接続できます：
+
+```json
+{
+  "mcpServers": {
+    "devpad": {
+      "command": "devpad",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+公開される MCP ツール：`inspect_payload`、`inspect_mcp_rpc`、`decode_sse_stream`、`estimate_llm_tokens`、`decode_jwt`、`diff_inputs`、`convert_format`。
+
+### 4. スクリプト連携向け CLI サブコマンド（全コマンドで `--json` 対応）
 
 ```bash
+# MCP JSON-RPC 2.0 NDJSON / Content-Length フレームまたは OpenAI/Anthropic ツールスキーマを検査
+devpad mcp-inspect trace.ndjson
+
+# OpenAI / Anthropic / Gemini / MCP SSE ストリームからテキストとツール呼び出しを再構成
+devpad sse stream.txt
+
+# LLM トークン数、コンテキスト使用率、主要モデル API コストをオフライン試算
+devpad tokens prompt.md --model claude
+
 # 構造化 JSON 差分比較（キーの順序を無視）
 devpad diff '{"a":1,"b":2}' '{"b":3,"a":1,"c":4}'
 
@@ -145,32 +142,20 @@ printf 'name = "devpad"\nport = 7890\n' | devpad convert --to json
 # JWT 署名のオフライン検証（HS256/384/512、RS/PS256/384/512、ES256/384/512、EdDSA）
 devpad jwt "$TOKEN" --secret "my-secret"
 
-# ファイルまたは stdin から PEM 証明書・証明書チェーンを検査
-devpad cert /path/to/cert.pem
-
-# フィルタスクリプト不要でネストされた JSON をクエリ
-printf '{"user":{"roles":["admin","editor"]}}' | devpad json --query 'user.roles[0]'
-
 # CIDR 内の IP 包含判定（IPv4 & IPv6 対応）
 devpad cidr 10.24.0.0/20 --contains 10.24.5.17
-
-# 時刻順ソート可能な UUIDv7 / ULID の生成と埋め込みタイムスタンプの解析
-devpad id uuidv7 --count 3
-
-# SHA-256 / SHA-512 / HMAC 計算と定数時間ダイジェスト比較
-printf 'hello' | devpad hash --key mysecret
-
-# 任意のコマンドから機械可読な JSON 出力を取得
-devpad cron '0 */4 * * 1-5' --count 5 --json
 ```
 
 ## 搭載ツール一覧（CLI & Web UI）
 
-CLI と `devpad ui` は、まったく同じ Go エンジン（`internal/tools` および `internal/detect`）の上で動作します：
+CLI と `devpad ui` / Go-WASM プレイグラウンドは、まったく同じ Go エンジン（`internal/tools` および `internal/detect`）の上で動作します：
 
 | カテゴリ | Web UI ツール | CLI サブコマンド | 機能概要 |
 |---|---|---|---|
-| 解析・判定 | Auto-Inspect | `devpad` (stdin) / `devpad inspect` | PEM 証明書、JWT、CIDR、UUID/ULID、URL、JSON、Cron、Unix/RFC3339 日時、Base64、生テキストを自動判定 |
+| 解析・判定 | Auto-Inspect | `devpad` (stdin) / `devpad inspect` | MCP JSON-RPC、SSE ストリーム、PEM 証明書、JWT、CIDR、UUID/ULID、URL、JSON、Cron、日時、Base64、テキストを自動判定 |
+| AI & MCP | MCP & Tool-Call Inspector | `devpad mcp-inspect` | 単一/バッチ/NDJSON/`Content-Length` MCP JSON-RPC 2.0 解析および OpenAI/Anthropic `inputSchema`・引数検証 |
+| AI & MCP | SSE Stream Decoder | `devpad sse` | OpenAI Chat/Responses、Anthropic Messages、Gemini、MCP の `text/event-stream` からテキスト・思考・ツール呼び出し・使用量を再構成 |
+| AI & MCP | LLM Token & Cost | `devpad tokens` | オフライン BPE ヒューリスティックによるトークン数、文字密度、コンテキスト使用率、Claude/GPT/Gemini/DeepSeek コスト表の算出 |
 | セキュリティ・認証 | JWT Debugger | `devpad jwt` | Header/Payload/Claims デコード、有効期限カウントダウン、`HS*` / `RS*` / `PS*` / `ES*` / `EdDSA` オフライン署名検証 |
 | セキュリティ・認証 | X.509 Cert Inspector | `devpad cert` | 単一 PEM および証明書チェーン、SAN、有効期限、鍵アルゴリズム・ビット長、SHA-256/SHA-1 フィンガープリント、Key Usage |
 | セキュリティ・認証 | Hash & HMAC | `devpad hash` | MD5、SHA-1、SHA-256、SHA-512、HMAC-SHA256/512、定数時間ダイジェスト比較 |
@@ -189,7 +174,7 @@ CLI と `devpad ui` は、まったく同じ Go エンジン（`internal/tools` 
 
 ## セキュリティと外部通信ゼロの設計
 
-`devpad ui` は、本番用トークンや秘密証明書、社内ペイロードといった機密データを外部へ漏洩させずにローカルで検証するために設計されています：
+`devpad ui` は、本番用トークンや秘密証明書、社内 MCP/LLM トレースといった機密データを外部へ漏洩させずにローカルで検証するために設計されています：
 
 - **外部アセットを一切含まない**：HTML、CSS、JS、SVG アセットはすべて `//go:embed` により Go バイナリへ直接組み込まれます。Google Fonts、外部 CDN、アクセス解析、外部リクエストは一切存在しません。
 - **厳格な Content-Security-Policy (CSP)**：すべての HTTP レスポンスに以下のヘッダーを付与します：
@@ -201,10 +186,11 @@ CLI と `devpad ui` は、まったく同じ Go エンジン（`internal/tools` 
 
 ## 制約事項とスコープ外（Non-Goals）
 
+- **ヒューリスティックによる LLM トークン試算**：`devpad tokens` は外部トークナイザ表をダウンロードしないよう決定論的オフライン BPE 近似計算（各モデル固有の `tiktoken`/SentencePiece に対し概ね `±10–15%`）を行います。正確な課金確認には各プロバイダの API 使用量メタデータをご参照ください。
 - **リモート JWKS の取得は非対応**：`devpad jwt` はローカルで指定されたシークレットまたは PEM 公開鍵のみで署名検証を行います。厳格な外部通信ゼロ保証を維持するため、リモートの `jwks_uri` を取得する機能は意図的に実装していません。
 - **Go RE2 正規表現エンジン**：`devpad regex` は壊滅的バックトラッキング（ReDoS）を防ぐため、線形時間で動作する Go 標準の `regexp` (RE2) エンジンを使用しています。そのため、後方参照（`\1`）や先読み/後読み（`(?=...)`）などの PCRE 独自機能は利用できません。
 - **標準 5 フィールド Cron**：`devpad cron` は標準的な Vixie 5 フィールド形式（`min hour dom month dow`）および `@` マクロ（`@hourly`、`@daily` 等）をサポートします。Quartz の 6/7 フィールド構文（秒・年）や `L`/`W`/`#` 拡張は非対応です。
-- **HTTP ペイロード上限 10 MB**：`devpad ui` の API エンドポイントは、ブラウザとサーバーの応答性を一定に保つためリクエストボディを最大 10 MB に制限しています。数百 MB 規模のファイル処理には専用のストリーミング CLI ツールをご利用ください。
+- **HTTP ペイロード上限 10 MB**：`devpad ui` の API エンドポイントはリクエストボディを最大 10 MB に制限しています。数百 MB 規模のファイル処理には専用のストリーミング CLI ツールをご利用ください。
 - **特化型のスコープ**：`devpad` は高速なオフライン開発ユーティリティであり、HTTP API クライアント、データベースブラウザ、汎用コードエディタを目指したものではありません。
 
 ## 開発とテスト

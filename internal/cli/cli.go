@@ -299,6 +299,14 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runChmod(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
 	case "http":
 		return runHTTP(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
+	case "mcp-inspect":
+		return runMCPInspect(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
+	case "sse":
+		return runSSE(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
+	case "tokens":
+		return runTokens(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
+	case "mcp":
+		return runMCPCmd(rest, g, stdin, stdout, stderr)
 	case "ui":
 		return runUI(ctx, rest, g, stdout, stderr, stdoutIsTTY)
 	case "completion":
@@ -1098,6 +1106,99 @@ func openBrowser(url string) error {
 	return cmd.Start()
 }
 
+func runMCPInspect(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer, stdinIsTTY, stdoutIsTTY bool) int {
+	pf, err := parseArgs(args, nil, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "mcp-inspect")
+		return 0
+	}
+	in, err := resolveInput(pf.pos, stdin, stdinIsTTY, true, true, "mcp-inspect")
+	if err != nil {
+		return fail(stderr, err)
+	}
+	res, err := tools.InspectMCP(in)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.jsonOut {
+		return writeJSON(stdout, stderr, res)
+	}
+	renderMCPInspect(stdout, res, newStyler(stdoutIsTTY, g.noColor))
+	return 0
+}
+
+func runSSE(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer, stdinIsTTY, stdoutIsTTY bool) int {
+	pf, err := parseArgs(args, nil, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "sse")
+		return 0
+	}
+	in, err := resolveInput(pf.pos, stdin, stdinIsTTY, true, true, "sse")
+	if err != nil {
+		return fail(stderr, err)
+	}
+	res, err := tools.DecodeSSE(in)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.jsonOut {
+		return writeJSON(stdout, stderr, res)
+	}
+	renderSSE(stdout, res, newStyler(stdoutIsTTY, g.noColor))
+	return 0
+}
+
+func runTokens(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer, stdinIsTTY, stdoutIsTTY bool) int {
+	specs := []flagSpec{
+		{name: "model", short: "m", takesVal: true},
+	}
+	pf, err := parseArgs(args, specs, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "tokens")
+		return 0
+	}
+	in, err := resolveInput(pf.pos, stdin, stdinIsTTY, true, true, "tokens")
+	if err != nil {
+		return fail(stderr, err)
+	}
+	res, err := tools.EstimateTokens(in, pf.vals["model"])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.jsonOut {
+		return writeJSON(stdout, stderr, res)
+	}
+	renderTokens(stdout, res, newStyler(stdoutIsTTY, g.noColor))
+	return 0
+}
+
+func runMCPCmd(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer) int {
+	pf, err := parseArgs(args, nil, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "mcp")
+		return 0
+	}
+	if len(pf.pos) > 0 {
+		return fail(stderr, fmt.Errorf("mcp: unexpected argument %q", pf.pos[0]))
+	}
+	if err := runMCPServer(stdin, stdout); err != nil {
+		return fail(stderr, err)
+	}
+	return 0
+}
+
 // --- Human-readable output renderers ---
 
 func renderInspect(w io.Writer, res *detect.Result, st styler) {
@@ -1113,6 +1214,10 @@ func renderInspect(w io.Writer, res *detect.Result, st styler) {
 		renderCert(w, v, st)
 	case *tools.JWTResult:
 		renderJWT(w, v, st)
+	case *tools.MCPInspectResult:
+		renderMCPInspect(w, v, st)
+	case *tools.SSEResult:
+		renderSSE(w, v, st)
 	case *tools.CIDRResult:
 		renderCIDR(w, v, st)
 	case *tools.IDInspect:
@@ -1138,6 +1243,63 @@ func renderInspect(w io.Writer, res *detect.Result, st styler) {
 		enc.SetEscapeHTML(false)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(v)
+	}
+}
+
+func renderMCPInspect(w io.Writer, res *tools.MCPInspectResult, st styler) {
+	fmt.Fprintf(w, "  Format:  %s (%d frame(s), %d method(s), %d issue(s))\n",
+		st.cyan(res.Format), res.FrameCount, res.MethodCount, res.IssueCount)
+	if len(res.ToolNames) > 0 {
+		fmt.Fprintf(w, "  Tools:   %s\n", strings.Join(res.ToolNames, ", "))
+	}
+	if len(res.Issues) > 0 {
+		fmt.Fprintf(w, "\n%s\n", st.yellow("Schema / Protocol Issues:"))
+		for _, iss := range res.Issues {
+			fmt.Fprintf(w, "  - %s\n", iss)
+		}
+	}
+	fmt.Fprintf(w, "\n%s\n", st.bold("Frames:"))
+	for _, f := range res.Frames {
+		fmt.Fprintf(w, "  #%d  %-12s  %s\n", f.Index, st.cyan("["+f.Kind+"]"), f.Summary)
+	}
+}
+
+func renderSSE(w io.Writer, res *tools.SSEResult, st styler) {
+	fmt.Fprintf(w, "  Flavor:  %s (%d event(s), %d JSON)", st.cyan(res.Flavor), res.EventCount, res.JSONCount)
+	if res.Model != "" {
+		fmt.Fprintf(w, " | model=%s", res.Model)
+	}
+	if res.FinishReason != "" {
+		fmt.Fprintf(w, " | finish=%s", res.FinishReason)
+	}
+	if res.Done {
+		fmt.Fprintf(w, " | %s", st.green("[DONE]"))
+	}
+	fmt.Fprintln(w)
+	if res.Reasoning != "" {
+		fmt.Fprintf(w, "\n%s\n%s\n", st.bold("Reasoning:"), res.Reasoning)
+	}
+	if res.Text != "" {
+		fmt.Fprintf(w, "\n%s\n%s\n", st.bold("Reassembled Text:"), res.Text)
+	}
+	if len(res.ToolCalls) > 0 {
+		fmt.Fprintf(w, "\n%s\n", st.bold("Tool Calls:"))
+		for _, tc := range res.ToolCalls {
+			fmt.Fprintf(w, "  [%d] %s(%s)\n", tc.Index, st.cyan(tc.Name), tc.Arguments)
+		}
+	}
+}
+
+func renderTokens(w io.Writer, res *tools.TokenEstimateResult, st styler) {
+	fmt.Fprintf(w, "  Estimated Tokens: %s (%s, %.2f chars/token)\n",
+		st.cyan(strconv.Itoa(res.EstimatedTokens)), res.ContentProfile, res.CharsPerToken)
+	fmt.Fprintf(w, "  Input Size:       %d bytes | %d chars | %d words | %d lines\n",
+		res.Bytes, res.Chars, res.Words, res.Lines)
+	fmt.Fprintf(w, "  Note:             %s\n\n", st.dim(res.EstimateNote))
+	fmt.Fprintf(w, "  %-20s %-10s %-10s %-12s %-12s\n", "Model", "Provider", "Context%", "Input $", "Output $")
+	for _, m := range res.Models {
+		fmt.Fprintf(w, "  %-20s %-10s %8.3f%% $%-11.6f $%-11.6f\n",
+			m.Model, m.Provider, m.ContextPct, m.InputCostUSD, m.OutputCostUSD)
 	}
 }
 
@@ -1396,27 +1558,31 @@ USAGE:
   devpad ui                        Start local zero-egress web UI
 
 COMMANDS:
-  inspect    Auto-detect format (JWT, cert, cron, JSON, CIDR, UUID, ...)
-  jwt        Decode and optionally verify a JWT
-  cert       Inspect X.509 PEM certificate(s) from file or stdin
-  json       Format, minify, sort keys, or query JSON
-  diff       Compare two JSON or text inputs / files
-  convert    Convert between JSON, YAML, and TOML
-  cron       Explain a 5-field cron expression and next run times
-  regex      Test regular expression matches and replacements
-  time       Parse Unix timestamps or RFC3339/ISO-8601 dates
-  base64     Encode or decode Base64 / Base64URL
-  hex        Encode or decode hexadecimal
-  url        Parse URL components or encode/decode query strings
-  html       Encode or decode HTML entities
-  hash       Compute MD5, SHA-1, SHA-256, SHA-512, and HMAC digests
-  id         Generate UUIDv4, UUIDv7, ULID or inspect an ID
-  cidr       Calculate IPv4/IPv6 subnet bounds and membership
-  text       Transform text case, sort, dedupe, or compute stats
-  chmod      Convert octal and symbolic Unix file permissions
-  http       Look up HTTP status codes by number or keyword
-  ui         Launch the embedded offline web interface
-  completion Generate shell completion script (bash, zsh, fish)
+  inspect     Auto-detect format (JWT, cert, SSE, MCP, cron, JSON, CIDR, ...)
+  jwt         Decode and optionally verify a JWT
+  cert        Inspect X.509 PEM certificate(s) from file or stdin
+  mcp-inspect Inspect MCP JSON-RPC 2.0 frames & LLM tool schemas/calls
+  sse         Decode text/event-stream (SSE) OpenAI/Anthropic/Gemini/MCP chunks
+  tokens      Estimate LLM tokens, context %, and API costs offline
+  json        Format, minify, sort keys, or query JSON
+  diff        Compare two JSON or text inputs / files
+  convert     Convert between JSON, YAML, and TOML
+  cron        Explain a 5-field cron expression and next run times
+  regex       Test regular expression matches and replacements
+  time        Parse Unix timestamps or RFC3339/ISO-8601 dates
+  base64      Encode or decode Base64 / Base64URL
+  hex         Encode or decode hexadecimal
+  url         Parse URL components or encode/decode query strings
+  html        Encode or decode HTML entities
+  hash        Compute MD5, SHA-1, SHA-256, SHA-512, and HMAC digests
+  id          Generate UUIDv4, UUIDv7, ULID or inspect an ID
+  cidr        Calculate IPv4/IPv6 subnet bounds and membership
+  text        Transform text case, sort, dedupe, or compute stats
+  chmod       Convert octal and symbolic Unix file permissions
+  http        Look up HTTP status codes by number or keyword
+  mcp         Run offline MCP stdio server (Claude Code, Codex, Cursor)
+  ui          Launch the embedded offline web interface
+  completion  Generate shell completion script (bash, zsh, fish)
 
 GLOBAL FLAGS:
   --json       Output machine-readable JSON
@@ -1427,6 +1593,9 @@ GLOBAL FLAGS:
 EXAMPLES:
   pbpaste | devpad
   devpad ui
+  devpad mcp
+  devpad sse stream.txt
+  devpad tokens prompt.md --model claude
   devpad jwt "$TOKEN" --secret mysecret
   devpad convert config.yaml --to json
   devpad cidr 10.0.0.0/24 --contains 10.0.0.42
@@ -1434,26 +1603,30 @@ EXAMPLES:
 }
 
 var subcommandHelps = map[string]string{
-	"inspect": "Usage: devpad inspect [input] [--json]\n  Auto-detects input kind and runs the appropriate inspector.",
-	"jwt":     "Usage: devpad jwt [token] [--secret S] [--key pub.pem] [--json]\n  Decodes a JWT and optionally verifies HS/RS/PS/ES/EdDSA signatures offline.",
-	"cert":    "Usage: devpad cert [file-or-pem] [--json]\n  Inspects one or more X.509 PEM certificates.",
-	"json":    "Usage: devpad json [input-or-file] [--minify] [--sort] [--query PATH] [--json]\n  Validates, formats, minifies, sorts keys, or queries JSON.",
-	"diff":    "Usage: devpad diff <left> <right> [--mode auto|json|text] [--json]\n  Compares two files or inline strings.",
-	"convert": "Usage: devpad convert [input-or-file] --to json|yaml|toml [--from auto|json|yaml|toml] [--json]\n  Converts structured data between JSON, YAML, and TOML.",
-	"cron":    "Usage: devpad cron <expr> [--count 10] [--tz UTC] [--json]\n  Explains a cron expression and calculates upcoming run times.",
-	"regex":   "Usage: devpad regex <pattern> [input] [--replace STR] [--json]\n  Matches regular expressions and optionally applies replacements.",
-	"time":    "Usage: devpad time [input] [--tz ZONE] [--json]\n  Parses Unix timestamps or date strings (defaults to 'now').",
-	"base64":  "Usage: devpad base64 [encode|decode] [input] [--url] [-d] [--json]\n  Encodes or decodes Base64 (or Base64URL with --url).",
-	"hex":     "Usage: devpad hex [encode|decode] [input] [-d] [--json]\n  Encodes or decodes hexadecimal strings.",
-	"url":     "Usage: devpad url [parse|encode|decode] [input] [--json]\n  Parses URL components (default) or encodes/decodes query strings.",
-	"html":    "Usage: devpad html [encode|decode] [input] [-d] [--json]\n  Escapes or unescapes HTML entities.",
-	"hash":    "Usage: devpad hash [input-or-file] [--key HMAC_KEY] [--compare DIGEST] [--json]\n  Computes MD5/SHA-1/SHA-256/SHA-512, optional HMACs, and constant-time comparison.",
-	"id":      "Usage: devpad id [uuidv4|uuidv7|ulid|inspect] [input] [--count N] [--json]\n  Generates UUIDv4/UUIDv7/ULID (default uuidv7) or inspects an existing ID.",
-	"cidr":    "Usage: devpad cidr <cidr> [--contains IP] [--json]\n  Computes IPv4/IPv6 CIDR subnet details and IP membership.",
-	"text":    "Usage: devpad text <op> [input] [--json]\n  Operations: stats, camel, snake, kebab, pascal, screaming, upper, lower, sort, dedupe, reverse, trim, lines.",
-	"chmod":   "Usage: devpad chmod <octal-or-symbolic> [--json]\n  Converts 3/4-digit octal or 9/10-char symbolic Unix file modes.",
-	"http":    "Usage: devpad http [code-or-query] [--json]\n  Searches HTTP status codes by number prefix or keyword.",
-	"ui":      "Usage: devpad ui [--addr 127.0.0.1:7890] [--open] [--allow-remote]\n  Starts the embedded zero-egress web UI.",
+	"inspect":     "Usage: devpad inspect [input] [--json]\n  Auto-detects input kind and runs the appropriate inspector.",
+	"jwt":         "Usage: devpad jwt [token] [--secret S] [--key pub.pem] [--json]\n  Decodes a JWT and optionally verifies HS/RS/PS/ES/EdDSA signatures offline.",
+	"cert":        "Usage: devpad cert [file-or-pem] [--json]\n  Inspects one or more X.509 PEM certificates.",
+	"mcp-inspect": "Usage: devpad mcp-inspect [input-or-file] [--json]\n  Decodes and validates MCP JSON-RPC 2.0 frames (single, batch, NDJSON, Content-Length) and LLM tool-call schemas.",
+	"sse":         "Usage: devpad sse [input-or-file] [--json]\n  Parses raw text/event-stream (SSE) responses from OpenAI, Anthropic, Gemini, or MCP and reassembles chunks.",
+	"tokens":      "Usage: devpad tokens [input-or-file] [--model NAME] [--json]\n  Computes offline BPE token approximation, context window %, and frontier model API costs.",
+	"mcp":         "Usage: devpad mcp\n  Starts the dual-framed (NDJSON & Content-Length) zero-egress MCP stdio server.",
+	"json":        "Usage: devpad json [input-or-file] [--minify] [--sort] [--query PATH] [--json]\n  Validates, formats, minifies, sorts keys, or queries JSON.",
+	"diff":        "Usage: devpad diff <left> <right> [--mode auto|json|text] [--json]\n  Compares two files or inline strings.",
+	"convert":     "Usage: devpad convert [input-or-file] --to json|yaml|toml [--from auto|json|yaml|toml] [--json]\n  Converts structured data between JSON, YAML, and TOML.",
+	"cron":        "Usage: devpad cron <expr> [--count 10] [--tz UTC] [--json]\n  Explains a cron expression and calculates upcoming run times.",
+	"regex":       "Usage: devpad regex <pattern> [input] [--replace STR] [--json]\n  Matches regular expressions and optionally applies replacements.",
+	"time":        "Usage: devpad time [input] [--tz ZONE] [--json]\n  Parses Unix timestamps or date strings (defaults to 'now').",
+	"base64":      "Usage: devpad base64 [encode|decode] [input] [--url] [-d] [--json]\n  Encodes or decodes Base64 (or Base64URL with --url).",
+	"hex":         "Usage: devpad hex [encode|decode] [input] [-d] [--json]\n  Encodes or decodes hexadecimal strings.",
+	"url":         "Usage: devpad url [parse|encode|decode] [input] [--json]\n  Parses URL components (default) or encodes/decodes query strings.",
+	"html":        "Usage: devpad html [encode|decode] [input] [-d] [--json]\n  Escapes or unescapes HTML entities.",
+	"hash":        "Usage: devpad hash [input-or-file] [--key HMAC_KEY] [--compare DIGEST] [--json]\n  Computes MD5/SHA-1/SHA-256/SHA-512, optional HMACs, and constant-time comparison.",
+	"id":          "Usage: devpad id [uuidv4|uuidv7|ulid|inspect] [input] [--count N] [--json]\n  Generates UUIDv4/UUIDv7/ULID (default uuidv7) or inspects an existing ID.",
+	"cidr":        "Usage: devpad cidr <cidr> [--contains IP] [--json]\n  Computes IPv4/IPv6 CIDR subnet details and IP membership.",
+	"text":        "Usage: devpad text <op> [input] [--json]\n  Operations: stats, camel, snake, kebab, pascal, screaming, upper, lower, sort, dedupe, reverse, trim, lines.",
+	"chmod":       "Usage: devpad chmod <octal-or-symbolic> [--json]\n  Converts 3/4-digit octal or 9/10-char symbolic Unix file modes.",
+	"http":        "Usage: devpad http [code-or-query] [--json]\n  Searches HTTP status codes by number prefix or keyword.",
+	"ui":          "Usage: devpad ui [--addr 127.0.0.1:7890] [--open] [--allow-remote]\n  Starts the embedded zero-egress web UI.",
 	"completion": `Usage: devpad completion <bash|zsh|fish>
   Generates shell completion scripts for bash, zsh, or fish.
 

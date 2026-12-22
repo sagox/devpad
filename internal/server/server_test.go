@@ -667,6 +667,38 @@ func TestAll17APIEndpointsEndToEnd(t *testing.T) {
 			t.Fatalf("ref invalid kind got code=%d, want 400", code)
 		}
 	})
+
+	// 18. POST /api/mcp-inspect
+	t.Run("POST /api/mcp-inspect", func(t *testing.T) {
+		code, out := postAPI("/api/mcp-inspect", map[string]any{
+			"input": `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"decode_jwt"}}`,
+		})
+		if code != http.StatusOK || out["format"] != "json-rpc" {
+			t.Fatalf("mcp-inspect got code=%d out=%+v", code, out)
+		}
+	})
+
+	// 19. POST /api/sse
+	t.Run("POST /api/sse", func(t *testing.T) {
+		code, out := postAPI("/api/sse", map[string]any{
+			"input": "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n",
+		})
+		if code != http.StatusOK || out["text"] != "ok" || out["done"] != true {
+			t.Fatalf("sse got code=%d out=%+v", code, out)
+		}
+	})
+
+	// 20. POST /api/tokens
+	t.Run("POST /api/tokens", func(t *testing.T) {
+		code, out := postAPI("/api/tokens", map[string]any{
+			"input": "Hello world from devpad",
+			"model": "claude",
+		})
+		models, _ := out["models"].([]any)
+		if code != http.StatusOK || len(models) != 2 {
+			t.Fatalf("tokens got code=%d out=%+v", code, out)
+		}
+	})
 }
 
 func TestListenAndServeEphemeralAndGracefulShutdown(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 // Result holds the auto-detected kind, confidence score, concise summary,
 // and structured tool output for an arbitrary input string.
 type Result struct {
-	Kind       string  `json:"kind"` // "jwt" | "cert" | "cron" | "timestamp" | "cidr" | "uuid" | "ulid" | "json" | "url" | "base64" | "text"
+	Kind       string  `json:"kind"` // "jwt" | "cert" | "sse" | "mcp" | "cron" | "timestamp" | "cidr" | "uuid" | "ulid" | "json" | "url" | "base64" | "text"
 	Confidence float64 `json:"confidence"`
 	Summary    string  `json:"summary"`
 	Result     any     `json:"result"`
@@ -62,7 +62,31 @@ func Inspect(input string, now time.Time) *Result {
 		}
 	}
 
-	// 3. CIDR
+	// 3. SSE Stream (OpenAI / Anthropic / Gemini / MCP text/event-stream)
+	if isLikelySSE(trimmed) {
+		if res, err := tools.DecodeSSE(trimmed); err == nil {
+			return &Result{
+				Kind:       "sse",
+				Confidence: 0.97,
+				Summary:    summarizeSSE(res),
+				Result:     res,
+			}
+		}
+	}
+
+	// 4. MCP JSON-RPC 2.0 or LLM Tool-Call / Tool-Schema payload
+	if isLikelyMCP(trimmed) {
+		if res, err := tools.InspectMCP(trimmed); err == nil {
+			return &Result{
+				Kind:       "mcp",
+				Confidence: 0.97,
+				Summary:    summarizeMCP(res),
+				Result:     res,
+			}
+		}
+	}
+
+	// 5. CIDR
 	if strings.Contains(trimmed, "/") && !strings.ContainsAny(trimmed, " \t\r\n") {
 		if res, err := tools.InspectCIDR(trimmed, ""); err == nil {
 			return &Result{
@@ -74,7 +98,7 @@ func Inspect(input string, now time.Time) *Result {
 		}
 	}
 
-	// 4. UUID / ULID
+	// 6. UUID / ULID
 	if trimmed != "" && !strings.ContainsAny(trimmed, " \t\r\n") {
 		if res, err := tools.InspectID(trimmed); err == nil {
 			return &Result{
@@ -86,7 +110,7 @@ func Inspect(input string, now time.Time) *Result {
 		}
 	}
 
-	// 5. URL
+	// 7. URL
 	if isLikelyURL(trimmed) {
 		if res, err := tools.ParseURL(trimmed); err == nil && res.Host != "" {
 			summary := fmt.Sprintf("%s URL (%s)", strings.ToUpper(res.Scheme), res.Host)
@@ -102,7 +126,7 @@ func Inspect(input string, now time.Time) *Result {
 		}
 	}
 
-	// 6. JSON
+	// 8. JSON
 	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
 		if res, err := tools.ProcessJSON(trimmed, "format", false, ""); err == nil {
 			return &Result{
@@ -435,3 +459,61 @@ func printableRuneRatio(s string) float64 {
 	}
 	return float64(printable) / float64(total)
 }
+
+func isLikelySSE(trimmed string) bool {
+	if trimmed == "" || (!strings.Contains(trimmed, "data:") && !strings.Contains(trimmed, "event:")) {
+		return false
+	}
+	dataLines := 0
+	eventLines := 0
+	for _, line := range strings.Split(strings.ReplaceAll(trimmed, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(line, "data:") {
+			dataLines++
+		} else if strings.HasPrefix(line, "event:") {
+			eventLines++
+		}
+	}
+	return dataLines >= 1 && (dataLines >= 2 || eventLines >= 1 || strings.Contains(trimmed, "[DONE]"))
+}
+
+func isLikelyMCP(trimmed string) bool {
+	if trimmed == "" {
+		return false
+	}
+	if strings.Contains(trimmed, "Content-Length:") && strings.Contains(trimmed, `"jsonrpc"`) {
+		return true
+	}
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return false
+	}
+	return strings.Contains(trimmed, `"jsonrpc"`) ||
+		strings.Contains(trimmed, `"tool_calls"`) ||
+		strings.Contains(trimmed, `"tool_use"`) ||
+		strings.Contains(trimmed, `"inputSchema"`)
+}
+
+func summarizeSSE(res *tools.SSEResult) string {
+	parts := []string{fmt.Sprintf("SSE stream (%s, %d event(s))", res.Flavor, res.EventCount)}
+	if res.Model != "" {
+		parts = append(parts, "model="+res.Model)
+	}
+	if len(res.ToolCalls) > 0 {
+		parts = append(parts, fmt.Sprintf("%d tool call(s)", len(res.ToolCalls)))
+	}
+	if res.Done {
+		parts = append(parts, "done")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func summarizeMCP(res *tools.MCPInspectResult) string {
+	summary := fmt.Sprintf("MCP / LLM payload (%s, %d frame(s)", res.Format, res.FrameCount)
+	if len(res.ToolNames) > 0 {
+		summary += fmt.Sprintf(", %d tool(s)", len(res.ToolNames))
+	}
+	if res.IssueCount > 0 {
+		summary += fmt.Sprintf(", %d issue(s)", res.IssueCount)
+	}
+	return summary + ")"
+}
+

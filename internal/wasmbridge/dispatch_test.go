@@ -361,6 +361,35 @@ func TestDispatchAll17Endpoints(t *testing.T) {
 			t.Fatalf("ref invalid kind got status=%d, want 400", status)
 		}
 	})
+
+	t.Run("/api/mcp-inspect", func(t *testing.T) {
+		status, out := mustCall(t, "/api/mcp-inspect", map[string]any{
+			"input": `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
+		}, fixedNow)
+		if status != http.StatusOK || out["format"] != "json-rpc" {
+			t.Fatalf("wasm mcp-inspect got status=%d out=%+v", status, out)
+		}
+	})
+
+	t.Run("/api/sse", func(t *testing.T) {
+		status, out := mustCall(t, "/api/sse", map[string]any{
+			"input": "event: message_stop\ndata: {\"type\":\"message_stop\"}\n",
+		}, fixedNow)
+		if status != http.StatusOK || out["done"] != true {
+			t.Fatalf("wasm sse got status=%d out=%+v", status, out)
+		}
+	})
+
+	t.Run("/api/tokens", func(t *testing.T) {
+		status, out := mustCall(t, "/api/tokens", map[string]any{
+			"input": "Test prompt tokens",
+			"model": "deepseek",
+		}, fixedNow)
+		models, _ := out["models"].([]any)
+		if status != http.StatusOK || len(models) != 1 {
+			t.Fatalf("wasm tokens got status=%d out=%+v", status, out)
+		}
+	})
 }
 
 func TestDispatchErrorsAndUnknownRoutes(t *testing.T) {

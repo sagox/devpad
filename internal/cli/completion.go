@@ -169,6 +169,28 @@ var completionCommands = []completionCmd{
 		desc: "Look up HTTP status codes by number or keyword",
 	},
 	{
+		name:       "mcp-inspect",
+		desc:       "Inspect MCP JSON-RPC 2.0 frames and LLM tool schemas/calls",
+		acceptFile: true,
+	},
+	{
+		name:       "sse",
+		desc:       "Decode text/event-stream (SSE) LLM or MCP chunks",
+		acceptFile: true,
+	},
+	{
+		name:       "tokens",
+		desc:       "Estimate LLM tokens, context %, and API cost offline",
+		acceptFile: true,
+		flags: []completionFlag{
+			{long: "model", takesVal: true, desc: "Filter models by name or provider"},
+		},
+	},
+	{
+		name: "mcp",
+		desc: "Run zero-egress offline MCP stdio server",
+	},
+	{
 		name: "ui",
 		desc: "Launch the embedded offline web interface",
 		flags: []completionFlag{
