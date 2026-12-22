@@ -216,6 +216,12 @@ go test -race -count=1 ./...
 make build
 ```
 
+## Related Local-First Tools
+
+- **[readme-visual-skill](https://github.com/sagox/readme-visual-skill)** — Audit READMEs (0–100) and generate adaptive dark/light SVG heroes, stack-icon flows, and benchmark cards
+- **[thinkxray](https://github.com/sagox/thinkxray)** — Zero-config X-Ray for local `~/.claude`, `~/.codex`, and `~/.gemini` agent token burn & loops
+- **[planpeek](https://github.com/sagox/planpeek)** — Offline SQL `EXPLAIN ANALYZE` flamegraph, row-skew detector, and `CREATE INDEX` advisor
+
 ## License
 
 [MIT](LICENSE)

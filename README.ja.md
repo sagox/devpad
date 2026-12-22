@@ -215,6 +215,12 @@ go test -race -count=1 ./...
 make build
 ```
 
+## 関連ローカルファースト・ツール
+
+- **[readme-visual-skill](https://github.com/sagox/readme-visual-skill)** — README 監査（0–100）とダーク/ライト対応 SVG・構成図ジェネレーター
+- **[thinkxray](https://github.com/sagox/thinkxray)** — ローカル `~/.claude` / `~/.codex` / `~/.gemini` セッションのトークン消費・ループ診断
+- **[planpeek](https://github.com/sagox/planpeek)** — オフライン SQL `EXPLAIN ANALYZE` フレームグラフ・インデックス提案ツール
+
 ## ライセンス
 
 [MIT](LICENSE)
