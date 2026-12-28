@@ -537,6 +537,33 @@ func TestAIMCPAndSSECommands(t *testing.T) {
 		if code != 0 || errOut != "" || !strings.HasPrefix(out, "Content-Length: ") {
 			t.Fatalf("mcp content-length failed: code=%d out=%q err=%q", code, out, errOut)
 		}
+
+		// MCP 2025-11-25 negotiation + new tools
+		init25 := strings.Join([]string{
+			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"codex"}}}`,
+			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"redact_secrets","arguments":{"input":"KEY=sk-proj-abc1234567890xyz987654321"}}}`,
+			`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"json_to_types","arguments":{"input":"{\"user_id\":1}","target":"ts","name":"Ping"}}}`,
+		}, "\n") + "\n"
+		code, out, errOut = runCLI(t, []string{"mcp"}, init25, false, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, `"2025-11-25"`) || !strings.Contains(out, `[REDACTED:OPENAI_KEY_1]`) || !strings.Contains(out, `interface Ping`) {
+			t.Fatalf("mcp 2025-11-25 failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+	})
+
+	t.Run("redact, keygen, and struct subcommands", func(t *testing.T) {
+		code, out, errOut := runCLI(t, []string{"redact", "--json"}, "TOKEN=ghp_1234567890abcdef1234567890abcdef1234", false, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, `[REDACTED:GITHUB_TOKEN_1]`) || strings.Contains(out, "ghp_") {
+			t.Fatalf("redact cli failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+
+		code, out, errOut = runCLI(t, []string{"keygen", "token", "--prefix", "dp_", "-n", "2", "--json"}, "", true, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, `"dp_`) {
+			t.Fatalf("keygen cli failed: code=%d out=%q err=%q", code, out, errOut)
+		}
+
+		code, out, errOut = runCLI(t, []string{"struct", "--to", "go", "--name", "HookEvent"}, `{"session_id":"abc","waste_pct":12.5}`, false, false)
+		if code != 0 || errOut != "" || !strings.Contains(out, "type HookEvent struct") || !strings.Contains(out, "SessionID string") {
+			t.Fatalf("struct cli failed: code=%d out=%q err=%q", code, out, errOut)
+		}
 	})
 }
-

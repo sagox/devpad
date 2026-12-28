@@ -78,6 +78,9 @@
             </button>
             <button type="button" class="nav-item" data-tool="tokens">
               <span class="nav-item-label">LLM Token &amp; Cost</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="redact">
+              <span class="nav-item-label">Secret &amp; PII Redactor</span>
               <span class="nav-item-tag">new</span>
             </button>
           </div>
@@ -93,6 +96,10 @@
             <button type="button" class="nav-item" data-tool="hash">
               <span class="nav-item-label">Hash &amp; HMAC</span>
             </button>
+            <button type="button" class="nav-item" data-tool="keygen">
+              <span class="nav-item-label">Keypair &amp; Secret Gen</span>
+              <span class="nav-item-tag">new</span>
+            </button>
           </div>
 
           <div class="nav-group" data-group="Data &amp; Formats">
@@ -105,6 +112,10 @@
             </button>
             <button type="button" class="nav-item" data-tool="convert">
               <span class="nav-item-label">JSON ↔ YAML ↔ TOML</span>
+            </button>
+            <button type="button" class="nav-item" data-tool="struct">
+              <span class="nav-item-label">JSON → Go / TS / Schema</span>
+              <span class="nav-item-tag">new</span>
             </button>
           </div>
 
@@ -147,6 +158,13 @@
             </button>
           </div>
         </nav>
+        <div class="sidebar-history" id="sidebar-history" hidden>
+          <div class="history-header">
+            <span class="nav-group-label">Recent (Local)</span>
+            <button type="button" class="copy-mini-btn" id="history-clear-btn">Clear</button>
+          </div>
+          <div class="history-list" id="history-list"></div>
+        </div>
         <div class="sidebar-footer">
           <span><kbd class="kbd kbd-sm" id="footer-cmd-kbd">⌘K</kbd> switch</span>
           <span><kbd class="kbd kbd-sm" id="footer-run-kbd">⌘↵</kbd> run</span>
@@ -157,7 +175,7 @@
         <div class="tool-header">
           <div class="tool-header-meta">
             <h1 class="tool-title" id="active-tool-title">Auto-Inspect</h1>
-            <p class="tool-desc" id="active-tool-desc">Paste any JWT, cert, SSE stream, MCP JSON-RPC, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.</p>
+            <p class="tool-desc" id="active-tool-desc">Paste any JWT, cert, SSE stream, MCP JSON-RPC, .env secrets, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.</p>
           </div>
           <div class="tool-actions">
             <button type="button" class="btn btn-subtle" id="btn-sample">Load sample</button>
@@ -177,6 +195,7 @@
               <div class="chip-row" id="inspect-quick-chips">
                 <button type="button" class="chip-btn" data-inspect-sample="mcp">MCP JSON-RPC</button>
                 <button type="button" class="chip-btn" data-inspect-sample="sse">SSE Stream</button>
+                <button type="button" class="chip-btn" data-inspect-sample="secrets">Secrets / .env</button>
                 <button type="button" class="chip-btn" data-inspect-sample="jwt">JWT</button>
                 <button type="button" class="chip-btn" data-inspect-sample="cert">PEM Cert</button>
                 <button type="button" class="chip-btn" data-inspect-sample="cron">Cron</button>
@@ -635,6 +654,88 @@
           </div>
           <div id="tokens-output" class="output-panel">
             <div class="empty-state">Paste text or JSON above to compute deterministic offline BPE token estimates, context % usage, and API cost per model.</div>
+          </div>
+        </section>
+
+        <!-- 20. SECRET & PII REDACTOR -->
+        <section class="tool-view" data-view="redact" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Redaction style" id="redact-style-group">
+              <button type="button" class="seg-btn is-active" data-redact-style="placeholder">Placeholder ([REDACTED:...])</button>
+              <button type="button" class="seg-btn" data-redact-style="mask">Partial Mask (sk-a****wxyz)</button>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="redact-keep-emails">
+              <span>Keep emails</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="redact-keep-ips">
+              <span>Keep IPv4s</span>
+            </label>
+          </div>
+          <div class="field">
+            <label class="field-label" for="redact-input">Raw .env, curl, stack trace, or logs</label>
+            <textarea id="redact-input" class="textarea mono" rows="7" placeholder="Paste .env, curl commands, stack traces, or logs to strip API keys, JWTs, PEM private keys, and DB passwords before pasting to an LLM…" spellcheck="false"></textarea>
+          </div>
+          <div id="redact-output" class="output-panel">
+            <div class="empty-state">Paste sensitive text above to scrub OpenAI/Anthropic/GitHub/AWS keys, JWTs, PEM keys, DB passwords, emails, and IPv4s offline.</div>
+          </div>
+        </section>
+
+        <!-- 21. KEYPAIR & SECRET GEN -->
+        <section class="tool-view" data-view="keygen" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Secret kind" id="keygen-kind-group">
+              <button type="button" class="seg-btn is-active" data-keygen-kind="ed25519">Ed25519</button>
+              <button type="button" class="seg-btn" data-keygen-kind="ecdsa-p256">ECDSA P-256</button>
+              <button type="button" class="seg-btn" data-keygen-kind="token">API Token</button>
+              <button type="button" class="seg-btn" data-keygen-kind="hex">Hex Secret</button>
+              <button type="button" class="seg-btn" data-keygen-kind="password">Password</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="keygen-regen-btn">Generate</button>
+          </div>
+          <div class="grid-cron">
+            <div class="field">
+              <label class="field-label" for="keygen-prefix">Token Prefix</label>
+              <input type="text" id="keygen-prefix" class="input mono" value="sk_dev_" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label class="field-label" for="keygen-length">Length <span class="muted">(bytes / chars)</span></label>
+              <input type="number" id="keygen-length" class="input mono" value="24" min="8" max="128">
+            </div>
+            <div class="field">
+              <label class="field-label" for="keygen-count">Count</label>
+              <input type="number" id="keygen-count" class="input mono" value="3" min="1" max="20">
+            </div>
+          </div>
+          <div id="keygen-output" class="output-panel">
+            <div class="empty-state">Click <strong>Generate</strong> or <strong>Run</strong> to create Ed25519/ECDSA PEM keypairs, prefixed API tokens, hex HMAC secrets, or passwords offline.</div>
+          </div>
+        </section>
+
+        <!-- 22. JSON -> GO / TS / SCHEMA -->
+        <section class="tool-view" data-view="struct" hidden>
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Target language" id="struct-target-group">
+              <button type="button" class="seg-btn is-active" data-struct-target="go">Go Struct</button>
+              <button type="button" class="seg-btn" data-struct-target="ts">TypeScript</button>
+              <button type="button" class="seg-btn" data-struct-target="schema">JSON Schema</button>
+            </div>
+            <div class="inline-field">
+              <label class="field-label" for="struct-name">Root Name</label>
+              <input type="text" id="struct-name" class="input mono input-sm" value="Root" autocomplete="off" spellcheck="false">
+            </div>
+            <div id="struct-meta" class="badge-row toolbar-right"></div>
+          </div>
+          <div class="split-2">
+            <div class="field">
+              <label class="field-label" for="struct-input">Sample JSON</label>
+              <textarea id="struct-input" class="textarea mono code-tall" rows="16" placeholder='{"user_id": 42, "events": [{"id": 1, "note": "ok"}]}' spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="struct-output">Generated Types</label>
+              <pre id="struct-output" class="code-box code-tall"><span class="muted">Go structs, TypeScript interfaces, or JSON Schema appear here.</span></pre>
+            </div>
           </div>
         </section>
 

@@ -695,8 +695,44 @@ func TestAll17APIEndpointsEndToEnd(t *testing.T) {
 			"model": "claude",
 		})
 		models, _ := out["models"].([]any)
-		if code != http.StatusOK || len(models) != 2 {
+		if code != http.StatusOK || len(models) < 3 {
 			t.Fatalf("tokens got code=%d out=%+v", code, out)
+		}
+	})
+
+	// 21. POST /api/redact
+	t.Run("POST /api/redact", func(t *testing.T) {
+		code, out := postAPI("/api/redact", map[string]any{
+			"input": "ANTHROPIC_API_KEY=sk-ant-api03-secretvalue1234567890abcd",
+			"style": "placeholder",
+		})
+		red, _ := out["redacted"].(string)
+		if code != http.StatusOK || !strings.Contains(red, "[REDACTED:ANTHROPIC_KEY_1]") {
+			t.Fatalf("redact got code=%d out=%+v", code, out)
+		}
+	})
+
+	// 22. POST /api/keygen
+	t.Run("POST /api/keygen", func(t *testing.T) {
+		code, out := postAPI("/api/keygen", map[string]any{
+			"kind": "ed25519",
+		})
+		pub, _ := out["public_key"].(string)
+		if code != http.StatusOK || !strings.Contains(pub, "BEGIN PUBLIC KEY") {
+			t.Fatalf("keygen got code=%d out=%+v", code, out)
+		}
+	})
+
+	// 23. POST /api/struct
+	t.Run("POST /api/struct", func(t *testing.T) {
+		code, out := postAPI("/api/struct", map[string]any{
+			"input":  `{"event_id":1,"ok":true}`,
+			"target": "ts",
+			"name":   "Payload",
+		})
+		rendered, _ := out["output"].(string)
+		if code != http.StatusOK || !strings.Contains(rendered, "export interface Payload") {
+			t.Fatalf("struct got code=%d out=%+v", code, out)
 		}
 	})
 }

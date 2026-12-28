@@ -172,6 +172,16 @@ func Inspect(input string, now time.Time) *Result {
 		}
 	}
 
+	// 9.5. Secrets / .env / Credentials in Logs
+	if secRes, err := tools.RedactSecrets(input, tools.RedactOptions{Style: "placeholder"}); err == nil && hasHighConfidenceSecrets(secRes) {
+		return &Result{
+			Kind:       "secrets",
+			Confidence: 0.90,
+			Summary:    summarizeSecrets(secRes),
+			Result:     secRes,
+		}
+	}
+
 	// 10. Text Fallback
 	statsRes, _ := tools.TransformText(input, "stats")
 	var stats tools.TextStats
@@ -188,6 +198,26 @@ func Inspect(input string, now time.Time) *Result {
 			Hashes: hashes,
 		},
 	}
+}
+
+func hasHighConfidenceSecrets(res *tools.RedactResult) bool {
+	if res == nil || res.FindingCount == 0 {
+		return false
+	}
+	for _, f := range res.Findings {
+		if f.Kind != "EMAIL" && f.Kind != "IPV4" {
+			return true
+		}
+	}
+	return false
+}
+
+func summarizeSecrets(res *tools.RedactResult) string {
+	kinds := make([]string, 0, len(res.Findings))
+	for _, f := range res.Findings {
+		kinds = append(kinds, f.Kind)
+	}
+	return fmt.Sprintf("Detected %d secret/PII item(s) (%s) — redacted preview", res.FindingCount, strings.Join(kinds, ", "))
 }
 
 func summarizeCert(res *tools.CertResult) string {

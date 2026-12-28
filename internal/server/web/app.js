@@ -78,9 +78,34 @@
     'System: You are an offline security & protocol auditor.\n' +
     'Inspect this MCP JSON-RPC 2.0 tool call and verify zero network egress across 127.0.0.1 and browser WebAssembly.';
 
+  const SAMPLE_SECRETS = [
+    'ANTHROPIC_API_KEY=sk-ant-api03-examplekey1234567890abcdef',
+    'OPENAI_API_KEY=sk-proj-example9876543210zyxwvutsrq',
+    'GITHUB_TOKEN=ghp_example1234567890abcdef1234567890abcd',
+    'DATABASE_URL=postgres://admin:SuperSecret99!@db.internal:5432/prod',
+    'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfMDEifQ.sig12345',
+    'Contact: alex@acme.dev from 10.24.5.17 (127.0.0.1 preserved)'
+  ].join('\n');
+
+  const SAMPLE_STRUCT = JSON.stringify(
+    {
+      session_id: 'ses_01jf',
+      agent: 'claude-code',
+      cache_hit_pct: 94.2,
+      waste_alert: false,
+      events: [
+        { turn: 1, tool: 'Read', dup_reads: 0 },
+        { turn: 2, tool: 'Edit', note: 'applied patch' }
+      ]
+    },
+    null,
+    2
+  );
+
   const INSPECT_SAMPLES = {
     mcp: SAMPLE_MCP,
     sse: SAMPLE_SSE,
+    secrets: SAMPLE_SECRETS,
     jwt: SAMPLE_JWT,
     cert: SAMPLE_CERT,
     cron: '*/15 9-17 * * 1-5',
@@ -106,6 +131,9 @@
     idKind: 'uuidv7',
     textOp: 'snake',
     refKind: 'chmod',
+    redactStyle: 'placeholder',
+    keygenKind: 'ed25519',
+    structTarget: 'go',
     paletteOpen: false,
     paletteMatches: [],
     paletteIndex: 0
@@ -384,6 +412,7 @@
     if (state.activeTool === toolId) {
       showError('');
     }
+    recordHistory(toolId);
     return data;
   }
 
@@ -430,6 +459,7 @@
   const INSPECT_ROUTE_MAP = {
     mcp: { tool: 'mcp', label: 'MCP & Tool-Call Inspector', apply: (v) => { $('mcp-input').value = v; } },
     sse: { tool: 'sse', label: 'SSE Stream Decoder', apply: (v) => { $('sse-input').value = v; } },
+    secrets: { tool: 'redact', label: 'Secret & PII Redactor', apply: (v) => { $('redact-input').value = v; } },
     jwt: { tool: 'jwt', label: 'JWT Debugger', apply: (v) => { $('jwt-token').value = v; } },
     x509: { tool: 'cert', label: 'X.509 Cert Inspector', apply: (v) => { $('cert-pem').value = v; } },
     cert: { tool: 'cert', label: 'X.509 Cert Inspector', apply: (v) => { $('cert-pem').value = v; } },
@@ -1461,15 +1491,200 @@
     state.lastCopyText.tokens = JSON.stringify(data, null, 2);
   }
 
-  /* ---------- Tool Registry (19 Tools) ---------- */
+  function setRedactStyle(style) {
+    state.redactStyle = style;
+    setActiveSegButton('#redact-style-group', 'data-redact-style', style);
+  }
+
+  function setKeygenKind(kind) {
+    state.keygenKind = kind;
+    setActiveSegButton('#keygen-kind-group', 'data-keygen-kind', kind);
+  }
+
+  function setStructTarget(target) {
+    state.structTarget = target;
+    setActiveSegButton('#struct-target-group', 'data-struct-target', target);
+  }
+
+  function renderRedactOutput(data) {
+    const container = $('redact-output');
+    clearNode(container);
+
+    const statusBar = el('div', { className: 'summary-banner' });
+    const badges = el('div', { className: 'badge-row' });
+    if (data.clean) {
+      badges.appendChild(badge('Clean · 0 secrets found', 'success'));
+    } else {
+      badges.appendChild(badge(`${data.finding_count || 0} item(s) redacted`, 'warning'));
+      badges.appendChild(badge(`${data.unique_kinds || 0} category(s)`, 'accent'));
+    }
+    if (data.style) badges.appendChild(badge(`style: ${data.style}`, 'neutral'));
+    statusBar.appendChild(badges);
+    container.appendChild(statusBar);
+
+    const findings = Array.isArray(data.findings) ? data.findings : [];
+    if (findings.length > 0) {
+      const rows = findings.map((f) => ({
+        key: `${f.kind} (×${f.count})`,
+        value: Array.isArray(f.samples) && f.samples.length > 0 ? f.samples.join(', ') : 'redacted'
+      }));
+      container.appendChild(renderKVGrid(rows));
+    }
+
+    container.appendChild(renderCodeCard('Safe Redacted Output', data.redacted || ''));
+    state.lastCopyText.redact = data.redacted || '';
+  }
+
+  function renderKeygenOutput(data) {
+    const container = $('keygen-output');
+    clearNode(container);
+
+    const statusBar = el('div', { className: 'summary-banner' });
+    const badges = el('div', { className: 'badge-row' });
+    if (data.algorithm) badges.appendChild(badge(data.algorithm, 'accent'));
+    if (data.entropy_bits) badges.appendChild(badge(`${data.entropy_bits}-bit CSPRNG`, 'success'));
+    statusBar.appendChild(badges);
+    container.appendChild(statusBar);
+
+    if (data.fingerprint) {
+      container.appendChild(renderKVGrid([{ key: 'SHA-256 Fingerprint', value: data.fingerprint }]));
+    }
+    if (data.public_key && data.private_key) {
+      const split = el('div', { className: 'split-2' });
+      split.appendChild(renderCodeCard('Public Key (PKIX PEM)', data.public_key));
+      split.appendChild(renderCodeCard('Private Key (PKCS#8 PEM)', data.private_key));
+      container.appendChild(split);
+      state.lastCopyText.keygen = `${data.public_key}\n${data.private_key}`;
+      return;
+    }
+
+    const values = Array.isArray(data.values) ? data.values : [];
+    if (values.length > 0) {
+      const list = el('div', { className: 'id-list' });
+      values.forEach((v) => {
+        list.appendChild(el('div', { className: 'id-row' }, el('span', { className: 'mono-cell', textContent: v }), makeCopyMiniBtn(v)));
+      });
+      container.appendChild(el('div', { className: 'card' },
+        el('div', { className: 'card-header' }, el('span', { className: 'card-title', textContent: `Generated (${values.length})` }), makeCopyMiniBtn(values.join('\n'), 'Copy all')),
+        list
+      ));
+      state.lastCopyText.keygen = values.join('\n');
+    } else {
+      state.lastCopyText.keygen = '';
+    }
+  }
+
+  /* ---------- Local Snippet History (localStorage, Zero Egress) ---------- */
+
+  const HISTORY_STORAGE_KEY = 'devpad-history-v1';
+  const HISTORY_MAX = 8;
+  const HISTORY_INPUT_MAP = {
+    inspect: () => $('inspect-input').value,
+    mcp: () => $('mcp-input').value,
+    sse: () => $('sse-input').value,
+    tokens: () => $('tokens-input').value,
+    json: () => $('json-input').value,
+    convert: () => $('convert-input').value,
+    struct: () => $('struct-input').value,
+    cron: () => $('cron-expr').value,
+    time: () => $('time-input').value,
+    url: () => $('url-input').value,
+    cidr: () => $('cidr-input').value
+  };
+  const HISTORY_APPLY_MAP = {
+    inspect: (v) => { $('inspect-input').value = v; },
+    mcp: (v) => { $('mcp-input').value = v; },
+    sse: (v) => { $('sse-input').value = v; },
+    tokens: (v) => { $('tokens-input').value = v; },
+    json: (v) => { $('json-input').value = v; },
+    convert: (v) => { $('convert-input').value = v; },
+    struct: (v) => { $('struct-input').value = v; },
+    cron: (v) => { $('cron-expr').value = v; },
+    time: (v) => { $('time-input').value = v; },
+    url: (v) => { $('url-input').value = v; },
+    cidr: (v) => { $('cidr-input').value = v; }
+  };
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveHistoryList(items) {
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, HISTORY_MAX)));
+    } catch (_) {
+      // Ignore storage quota/private mode errors
+    }
+  }
+
+  function recordHistory(toolId) {
+    const getter = HISTORY_INPUT_MAP[toolId];
+    if (!getter) return;
+    const raw = (getter() || '').trim();
+    if (!raw || raw.length > 4096) return;
+    const list = loadHistory().filter((item) => !(item.tool === toolId && item.val === raw));
+    list.unshift({ tool: toolId, val: raw, ts: Date.now() });
+    saveHistoryList(list);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const box = $('sidebar-history');
+    const listEl = $('history-list');
+    if (!box || !listEl) return;
+    const items = loadHistory();
+    clearNode(listEl);
+    if (items.length === 0) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    for (const item of items) {
+      const preview = String(item.val || '').replace(/\s+/g, ' ').slice(0, 32);
+      listEl.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'history-item',
+          title: preview,
+          onClick: () => {
+            const apply = HISTORY_APPLY_MAP[item.tool];
+            if (!apply) return;
+            apply(item.val);
+            switchTool(item.tool, true);
+          }
+        },
+        el('span', { className: 'history-item-tool', textContent: item.tool }),
+        el('span', { className: 'history-item-preview', textContent: preview })
+        )
+      );
+    }
+  }
+
+  function clearHistory() {
+    try {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+    } catch (_) {
+      // Ignore storage failures
+    }
+    renderHistory();
+  }
+
+  /* ---------- Tool Registry (22 Tools) ---------- */
 
   const TOOLS = {
     inspect: {
       id: 'inspect',
       name: 'Auto-Inspect',
       category: 'Inspect',
-      keywords: 'auto detect smart paste mcp sse json-rpc jwt cert pem cron timestamp cidr uuid ulid json url base64',
-      desc: 'Paste any JWT, cert, SSE stream, MCP JSON-RPC, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.',
+      keywords: 'auto detect smart paste mcp sse json-rpc secrets env redact jwt cert pem cron timestamp cidr uuid ulid json url base64',
+      desc: 'Paste any JWT, cert, SSE stream, MCP JSON-RPC, .env secrets, cron, timestamp, CIDR, UUID/ULID, JSON, URL, or Base64 string to detect and decode it automatically.',
       focusId: 'inspect-input',
       async run() {
         const input = $('inspect-input').value.trim();
@@ -2191,6 +2406,120 @@
         $('ref-output').appendChild(emptyState('Enter a chmod value (e.g. 755) or search HTTP status codes.'));
         state.lastCopyText.ref = '';
       }
+    },
+
+    redact: {
+      id: 'redact',
+      name: 'Secret & PII Redactor',
+      category: 'AI & MCP',
+      keywords: 'redact scrub secret api key token env pii openai anthropic github aws jwt pem password email ip llm',
+      desc: 'Deterministically strip API keys, JWTs, PEM private keys, DB passwords, emails, and IPv4s before sharing with an LLM.',
+      focusId: 'redact-input',
+      async run() {
+        const input = $('redact-input').value;
+        if (!input.trim()) {
+          showError('');
+          clearNode($('redact-output'));
+          $('redact-output').appendChild(emptyState('Paste sensitive text above to scrub OpenAI/Anthropic/GitHub/AWS keys, JWTs, PEM keys, DB passwords, emails, and IPv4s offline.'));
+          state.lastCopyText.redact = '';
+          return;
+        }
+        const data = await apiPost('redact', '/api/redact', {
+          input,
+          style: state.redactStyle,
+          keep_emails: $('redact-keep-emails').checked,
+          keep_ips: $('redact-keep-ips').checked
+        });
+        if (data) renderRedactOutput(data);
+      },
+      loadSample() {
+        setRedactStyle('placeholder');
+        $('redact-keep-emails').checked = false;
+        $('redact-keep-ips').checked = false;
+        $('redact-input').value = SAMPLE_SECRETS;
+      },
+      clear() {
+        $('redact-input').value = '';
+        clearNode($('redact-output'));
+        $('redact-output').appendChild(emptyState('Paste sensitive text above to scrub OpenAI/Anthropic/GitHub/AWS keys, JWTs, PEM keys, DB passwords, emails, and IPv4s offline.'));
+        state.lastCopyText.redact = '';
+      }
+    },
+
+    keygen: {
+      id: 'keygen',
+      name: 'Keypair & Secret Gen',
+      category: 'Security & Auth',
+      keywords: 'keygen keypair ed25519 ecdsa p256 pem token api key hex secret password csprng',
+      desc: 'Generate Ed25519 or ECDSA P-256 PEM keypairs, prefixed API tokens, hex HMAC secrets, and unbiased CSPRNG passwords offline.',
+      focusId: 'keygen-prefix',
+      async run() {
+        const length = Math.max(8, Math.min(128, parseInt($('keygen-length').value, 10) || 24));
+        const count = Math.max(1, Math.min(20, parseInt($('keygen-count').value, 10) || 3));
+        const data = await apiPost('keygen', '/api/keygen', {
+          kind: state.keygenKind,
+          prefix: $('keygen-prefix').value,
+          length,
+          count
+        });
+        if (data) renderKeygenOutput(data);
+      },
+      loadSample() {
+        setKeygenKind('ed25519');
+        $('keygen-prefix').value = 'sk_dev_';
+        $('keygen-length').value = '24';
+        $('keygen-count').value = '3';
+      },
+      clear() {
+        clearNode($('keygen-output'));
+        $('keygen-output').appendChild(emptyState('Click Generate or Run to create Ed25519/ECDSA PEM keypairs, prefixed API tokens, hex HMAC secrets, or passwords offline.'));
+        state.lastCopyText.keygen = '';
+      }
+    },
+
+    struct: {
+      id: 'struct',
+      name: 'JSON → Go / TS / Schema',
+      category: 'Data & Formats',
+      keywords: 'json struct go golang typescript interface schema codegen types',
+      desc: 'Infer Go structs (with json tags & omitempty), TypeScript interfaces, or JSON Schema (2020-12) from a JSON sample offline.',
+      focusId: 'struct-input',
+      async run() {
+        const input = $('struct-input').value.trim();
+        const outBox = $('struct-output');
+        const metaBox = $('struct-meta');
+        if (!input) {
+          showError('');
+          clearNode(metaBox);
+          outBox.textContent = '';
+          outBox.appendChild(el('span', { className: 'muted', textContent: 'Go structs, TypeScript interfaces, or JSON Schema appear here.' }));
+          state.lastCopyText.struct = '';
+          return;
+        }
+        const data = await apiPost('struct', '/api/struct', {
+          input,
+          target: state.structTarget,
+          name: $('struct-name').value.trim() || 'Root'
+        });
+        if (!data) return;
+        clearNode(metaBox);
+        if (data.target) metaBox.appendChild(badge(data.target.toUpperCase(), 'accent'));
+        if (typeof data.type_count === 'number') metaBox.appendChild(badge(`${data.type_count} type(s)`, 'neutral'));
+        outBox.textContent = data.output || '';
+        state.lastCopyText.struct = data.output || '';
+      },
+      loadSample() {
+        setStructTarget('go');
+        $('struct-name').value = 'SessionTrace';
+        $('struct-input').value = SAMPLE_STRUCT;
+      },
+      clear() {
+        $('struct-input').value = '';
+        clearNode($('struct-meta'));
+        $('struct-output').textContent = '';
+        $('struct-output').appendChild(el('span', { className: 'muted', textContent: 'Go structs, TypeScript interfaces, or JSON Schema appear here.' }));
+        state.lastCopyText.struct = '';
+      }
     }
   };
 
@@ -2694,10 +3023,49 @@
     // 19. LLM Token & Cost Estimator
     $('tokens-input').addEventListener('input', () => scheduleRun('tokens'));
     $('tokens-model').addEventListener('input', () => scheduleRun('tokens'));
+
+    // 20. Secret & PII Redactor
+    $('redact-input').addEventListener('input', () => scheduleRun('redact'));
+    $('redact-style-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-redact-style]');
+      if (!btn) return;
+      setRedactStyle(btn.dataset.redactStyle);
+      runNow('redact');
+    });
+    $('redact-keep-emails').addEventListener('change', () => runNow('redact'));
+    $('redact-keep-ips').addEventListener('change', () => runNow('redact'));
+
+    // 21. Keypair & Secret Gen
+    $('keygen-kind-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-keygen-kind]');
+      if (!btn) return;
+      setKeygenKind(btn.dataset.keygenKind);
+      runNow('keygen');
+    });
+    $('keygen-regen-btn').addEventListener('click', () => runNow('keygen'));
+    for (const id of ['keygen-prefix', 'keygen-length', 'keygen-count']) {
+      $(id).addEventListener('input', () => scheduleRun('keygen'));
+    }
+
+    // 22. JSON -> Go / TS / Schema
+    $('struct-input').addEventListener('input', () => scheduleRun('struct'));
+    $('struct-name').addEventListener('input', () => scheduleRun('struct'));
+    $('struct-target-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-struct-target]');
+      if (!btn) return;
+      setStructTarget(btn.dataset.structTarget);
+      runNow('struct');
+    });
+
+    // Local Snippet History
+    if ($('history-clear-btn')) {
+      $('history-clear-btn').addEventListener('click', clearHistory);
+    }
   }
 
   function init() {
     initTheme();
+    renderHistory();
     initWasmRuntimeUI();
     bindEvents();
 

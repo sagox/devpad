@@ -1,0 +1,32 @@
+{
+  "name": "devpad",
+  "version": "0.4.0",
+  "description": "Zero-egress offline developer & AI-protocol workbench: secret/PII redactor, MCP JSON-RPC, SSE streams, Ed25519 keygen, JSON-to-Go/TS structs, JWT & 17 offline tools",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sagox/devpad.git"
+  },
+  "homepage": "https://sagox.github.io/devpad/",
+  "bin": {
+    "devpad": "bin/devpad.js"
+  },
+  "files": [
+    "bin/devpad.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "devtools",
+    "mcp",
+    "mcp-server",
+    "secret-redaction",
+    "jwt",
+    "json",
+    "claude-code",
+    "codex",
+    "agent-skills",
+    "cli"
+  ]
+}

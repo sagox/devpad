@@ -390,6 +390,42 @@ func TestDispatchAll17Endpoints(t *testing.T) {
 			t.Fatalf("wasm tokens got status=%d out=%+v", status, out)
 		}
 	})
+
+	t.Run("/api/redact", func(t *testing.T) {
+		status, out := mustCall(t, "/api/redact", map[string]any{
+			"input": "OPENAI_API_KEY=sk-proj-abc1234567890xyz987654321",
+			"style": "placeholder",
+		}, fixedNow)
+		red, _ := out["redacted"].(string)
+		if status != http.StatusOK || !strings.Contains(red, "[REDACTED:OPENAI_KEY_1]") {
+			t.Fatalf("wasm redact got status=%d out=%+v", status, out)
+		}
+	})
+
+	t.Run("/api/keygen", func(t *testing.T) {
+		status, out := mustCall(t, "/api/keygen", map[string]any{
+			"kind":   "token",
+			"prefix": "dp_",
+			"length": 16,
+			"count":  1,
+		}, fixedNow)
+		vals, _ := out["values"].([]any)
+		if status != http.StatusOK || len(vals) != 1 {
+			t.Fatalf("wasm keygen got status=%d out=%+v", status, out)
+		}
+	})
+
+	t.Run("/api/struct", func(t *testing.T) {
+		status, out := mustCall(t, "/api/struct", map[string]any{
+			"input":  `{"id":1}`,
+			"target": "go",
+			"name":   "Item",
+		}, fixedNow)
+		rendered, _ := out["output"].(string)
+		if status != http.StatusOK || !strings.Contains(rendered, "type Item struct") {
+			t.Fatalf("wasm struct got status=%d out=%+v", status, out)
+		}
+	})
 }
 
 func TestDispatchErrorsAndUnknownRoutes(t *testing.T) {
