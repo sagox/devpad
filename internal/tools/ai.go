@@ -857,13 +857,16 @@ type modelSpec struct {
 }
 
 var frontierModels = []modelSpec{
+	{name: "claude-sonnet-5.6", provider: "Anthropic", ctxWindow: 1_000_000, inPer1M: 3.00, outPer1M: 15.00},
+	{name: "claude-opus-5.6", provider: "Anthropic", ctxWindow: 1_000_000, inPer1M: 15.00, outPer1M: 75.00},
 	{name: "claude-sonnet-4.5", provider: "Anthropic", ctxWindow: 200_000, inPer1M: 3.00, outPer1M: 15.00},
-	{name: "claude-opus-4.5", provider: "Anthropic", ctxWindow: 200_000, inPer1M: 15.00, outPer1M: 75.00},
-	{name: "gpt-4o", provider: "OpenAI", ctxWindow: 128_000, inPer1M: 2.50, outPer1M: 10.00},
+	{name: "gpt-6.3-astra", provider: "OpenAI", ctxWindow: 1_000_000, inPer1M: 2.50, outPer1M: 15.00},
 	{name: "gpt-5", provider: "OpenAI", ctxWindow: 400_000, inPer1M: 1.25, outPer1M: 10.00},
-	{name: "gemini-2.5-pro", provider: "Google", ctxWindow: 1_048_576, inPer1M: 1.25, outPer1M: 10.00},
+	{name: "gpt-4o", provider: "OpenAI", ctxWindow: 128_000, inPer1M: 2.50, outPer1M: 10.00},
+	{name: "gemini-helium", provider: "Google", ctxWindow: 2_000_000, inPer1M: 1.25, outPer1M: 10.00},
 	{name: "gemini-2.5-flash", provider: "Google", ctxWindow: 1_048_576, inPer1M: 0.30, outPer1M: 2.50},
-	{name: "deepseek-chat", provider: "DeepSeek", ctxWindow: 128_000, inPer1M: 0.28, outPer1M: 0.42},
+	{name: "deepseek-v4", provider: "DeepSeek", ctxWindow: 256_000, inPer1M: 0.28, outPer1M: 0.42},
+	{name: "kimi-k3", provider: "Moonshot", ctxWindow: 256_000, inPer1M: 0.60, outPer1M: 2.50},
 }
 
 // EstimateTokens computes a deterministic offline BPE token approximation and frontier model cost table.

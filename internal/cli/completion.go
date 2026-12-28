@@ -187,6 +187,35 @@ var completionCommands = []completionCmd{
 		},
 	},
 	{
+		name:       "redact",
+		desc:       "Redact API keys, JWTs, PEM private keys, DB passwords & PII before LLM paste",
+		acceptFile: true,
+		flags: []completionFlag{
+			{long: "style", takesVal: true, values: []string{"placeholder", "mask"}, desc: "Redaction style (placeholder or mask)"},
+			{long: "keep-emails", desc: "Preserve email addresses"},
+			{long: "keep-ips", desc: "Preserve IPv4 addresses"},
+		},
+	},
+	{
+		name:      "keygen",
+		desc:      "Generate Ed25519/ECDSA PEM keypairs, API tokens, hex secrets, or passwords",
+		posValues: []string{"ed25519", "ecdsa-p256", "token", "hex", "password"},
+		flags: []completionFlag{
+			{long: "prefix", takesVal: true, desc: "Token prefix (default sk_dev_)"},
+			{long: "length", short: "l", takesVal: true, desc: "Byte length (token/hex) or char length (password)"},
+			{long: "count", short: "n", takesVal: true, desc: "Number of secrets to generate (1-20)"},
+		},
+	},
+	{
+		name:       "struct",
+		desc:       "Convert JSON into Go structs, TypeScript interfaces, or JSON Schema",
+		acceptFile: true,
+		flags: []completionFlag{
+			{long: "to", takesVal: true, values: []string{"go", "ts", "schema"}, desc: "Target format (go, ts, schema)"},
+			{long: "name", takesVal: true, desc: "Root type name (default Root)"},
+		},
+	},
+	{
 		name: "mcp",
 		desc: "Run zero-egress offline MCP stdio server",
 	},

@@ -124,7 +124,7 @@ func TestEstimateTokensProfilesAndModelFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EstimateTokens cjk failed: %v", err)
 	}
-	if cjk.ContentProfile != "cjk-dense" || len(cjk.Models) != 2 {
+	if cjk.ContentProfile != "cjk-dense" || len(cjk.Models) < 3 {
 		t.Fatalf("unexpected cjk/claude estimate: %+v", cjk)
 	}
 

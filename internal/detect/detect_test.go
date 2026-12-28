@@ -258,6 +258,18 @@ func TestInspectAllDetectors(t *testing.T) {
 			t.Fatalf("expected mcp detection, got %+v", mcpRes)
 		}
 	})
+
+	t.Run("secrets env and api keys", func(t *testing.T) {
+		in := "ANTHROPIC_API_KEY=sk-ant-api03-1234567890abcdefghij\nEMAIL=alice@acme.dev"
+		res := Inspect(in, now)
+		if res.Kind != "secrets" || res.Confidence != 0.90 {
+			t.Fatalf("expected secrets detection, got %+v", res)
+		}
+		sec, ok := res.Result.(*tools.RedactResult)
+		if !ok || sec.FindingCount < 2 || strings.Contains(sec.Redacted, "sk-ant-api03") {
+			t.Fatalf("unexpected secrets result: %+v", sec)
+		}
+	})
 }
 
 func TestInspectFalsePositivesRejected(t *testing.T) {

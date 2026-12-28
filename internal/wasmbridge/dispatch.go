@@ -325,6 +325,59 @@ func Dispatch(path string, bodyJSON string, now time.Time) (statusCode int, resp
 			return encodeError(http.StatusBadRequest, err.Error())
 		}
 		return encodeJSON(http.StatusOK, res)
+	case "/api/redact":
+		var req struct {
+			Input      string `json:"input"`
+			Style      string `json:"style"`
+			KeepEmails bool   `json:"keep_emails"`
+			KeepIPs    bool   `json:"keep_ips"`
+		}
+		if code, errResp, ok := decodeJSON(bodyJSON, &req); !ok {
+			return code, errResp
+		}
+		res, err := tools.RedactSecrets(req.Input, tools.RedactOptions{
+			Style:      req.Style,
+			KeepEmails: req.KeepEmails,
+			KeepIPs:    req.KeepIPs,
+		})
+		if err != nil {
+			return encodeError(http.StatusBadRequest, err.Error())
+		}
+		return encodeJSON(http.StatusOK, res)
+	case "/api/keygen":
+		var req struct {
+			Kind   string `json:"kind"`
+			Prefix string `json:"prefix"`
+			Length int    `json:"length"`
+			Count  int    `json:"count"`
+		}
+		if code, errResp, ok := decodeJSON(bodyJSON, &req); !ok {
+			return code, errResp
+		}
+		res, err := tools.GenerateSecret(tools.KeygenOptions{
+			Kind:   req.Kind,
+			Prefix: req.Prefix,
+			Length: req.Length,
+			Count:  req.Count,
+		})
+		if err != nil {
+			return encodeError(http.StatusBadRequest, err.Error())
+		}
+		return encodeJSON(http.StatusOK, res)
+	case "/api/struct":
+		var req struct {
+			Input  string `json:"input"`
+			Target string `json:"target"`
+			Name   string `json:"name"`
+		}
+		if code, errResp, ok := decodeJSON(bodyJSON, &req); !ok {
+			return code, errResp
+		}
+		res, err := tools.JSONToTypes(req.Input, req.Target, req.Name)
+		if err != nil {
+			return encodeError(http.StatusBadRequest, err.Error())
+		}
+		return encodeJSON(http.StatusOK, res)
 	default:
 		return encodeError(http.StatusNotFound, "endpoint not found")
 	}

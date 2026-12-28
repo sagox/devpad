@@ -223,6 +223,12 @@ func (s *Server) routes() http.Handler {
 			s.handleProtectedAPI(w, r, s.handleSSE)
 		case "/api/tokens":
 			s.handleProtectedAPI(w, r, s.handleTokens)
+		case "/api/redact":
+			s.handleProtectedAPI(w, r, s.handleRedact)
+		case "/api/keygen":
+			s.handleProtectedAPI(w, r, s.handleKeygen)
+		case "/api/struct":
+			s.handleProtectedAPI(w, r, s.handleStruct)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeError(w, http.StatusNotFound, "endpoint not found")
@@ -693,6 +699,68 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := tools.EstimateTokens(req.Input, req.Model)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleRedact(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Input      string `json:"input"`
+		Style      string `json:"style"`
+		KeepEmails bool   `json:"keep_emails"`
+		KeepIPs    bool   `json:"keep_ips"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	res, err := tools.RedactSecrets(req.Input, tools.RedactOptions{
+		Style:      req.Style,
+		KeepEmails: req.KeepEmails,
+		KeepIPs:    req.KeepIPs,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleKeygen(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind   string `json:"kind"`
+		Prefix string `json:"prefix"`
+		Length int    `json:"length"`
+		Count  int    `json:"count"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	res, err := tools.GenerateSecret(tools.KeygenOptions{
+		Kind:   req.Kind,
+		Prefix: req.Prefix,
+		Length: req.Length,
+		Count:  req.Count,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleStruct(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Input  string `json:"input"`
+		Target string `json:"target"`
+		Name   string `json:"name"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	res, err := tools.JSONToTypes(req.Input, req.Target, req.Name)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

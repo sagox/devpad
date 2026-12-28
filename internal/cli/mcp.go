@@ -125,8 +125,16 @@ func handleMCPRPC(raw string) (string, bool) {
 
 	switch req.Method {
 	case "initialize":
+		var initParams struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(req.Params, &initParams)
+		proto := "2025-11-25"
+		if initParams.ProtocolVersion == "2024-11-05" {
+			proto = "2024-11-05"
+		}
 		return encodeRPCResult(idRaw, map[string]any{
-			"protocolVersion": "2024-11-05",
+			"protocolVersion": proto,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo": map[string]any{
 				"name":    "devpad",
@@ -158,13 +166,54 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "inspect_payload",
-			"description": "Auto-detect and decode an arbitrary developer payload offline (JWT, X.509 PEM, SSE stream, MCP JSON-RPC, JSON, cron, CIDR, timestamp, URL, UUID/ULID, Base64).",
+			"description": "Auto-detect and decode an arbitrary developer payload offline (JWT, X.509 PEM, SSE stream, MCP JSON-RPC, .env secrets, JSON, cron, CIDR, timestamp, URL, UUID/ULID, Base64).",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"input": map[string]any{"type": "string", "description": "Raw payload to inspect"},
 				},
 				"required": []string{"input"},
+			},
+		},
+		{
+			"name":        "redact_secrets",
+			"description": "Deterministically redact API keys (OpenAI, Anthropic, GitHub, AWS, Stripe, Slack, Google), JWTs, PEM private keys, DB passwords, emails, and IPv4s before sharing with an LLM.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"input":       map[string]any{"type": "string", "description": "Raw .env, log, curl, or trace text to scrub"},
+					"style":       map[string]any{"type": "string", "description": "placeholder (default) or mask"},
+					"keep_emails": map[string]any{"type": "boolean", "description": "Preserve email addresses"},
+					"keep_ips":    map[string]any{"type": "boolean", "description": "Preserve IPv4 addresses"},
+				},
+				"required": []string{"input"},
+			},
+		},
+		{
+			"name":        "generate_secret",
+			"description": "Generate Ed25519 or ECDSA P-256 PEM keypairs, prefixed API tokens, hex HMAC secrets, or unbiased CSPRNG passwords offline.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"kind":   map[string]any{"type": "string", "description": "ed25519, ecdsa-p256, token, hex, or password"},
+					"prefix": map[string]any{"type": "string", "description": "Token prefix (default sk_dev_)"},
+					"length": map[string]any{"type": "integer", "description": "Byte length (token/hex) or char length (password)"},
+					"count":  map[string]any{"type": "integer", "description": "Number of tokens/passwords to generate (1-20)"},
+				},
+				"required": []string{"kind"},
+			},
+		},
+		{
+			"name":        "json_to_types",
+			"description": "Infer Go structs (with json tags & omitempty), TypeScript interfaces, or JSON Schema (2020-12) from a JSON sample offline.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"input":  map[string]any{"type": "string", "description": "Sample JSON payload"},
+					"target": map[string]any{"type": "string", "description": "go, ts, or schema"},
+					"name":   map[string]any{"type": "string", "description": "Root type name (default Root)"},
+				},
+				"required": []string{"input", "target"},
 			},
 		},
 		{
@@ -191,7 +240,7 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "estimate_llm_tokens",
-			"description": "Offline BPE token approximation and context/API cost estimate across frontier models (Claude, GPT, Gemini, DeepSeek) with zero external downloads.",
+			"description": "Offline BPE token approximation and context/API cost estimate across frontier models (Claude 5.6, GPT-6.3 Astra, Gemini Helium, DeepSeek V4, Kimi K3) with zero external downloads.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -251,6 +300,22 @@ func callMCPTool(idRaw, name string, args map[string]any) string {
 		v, _ := args[k].(string)
 		return v
 	}
+	boolArg := func(k string) bool {
+		if args == nil {
+			return false
+		}
+		v, _ := args[k].(bool)
+		return v
+	}
+	intArg := func(k string) int {
+		if args == nil {
+			return 0
+		}
+		if v, ok := args[k].(float64); ok {
+			return int(v)
+		}
+		return 0
+	}
 
 	var out any
 	var err error
@@ -261,6 +326,21 @@ func callMCPTool(idRaw, name string, args map[string]any) string {
 			return mcpToolErr(idRaw, "input is required")
 		}
 		out = detect.Inspect(in, time.Now().UTC())
+	case "redact_secrets":
+		out, err = tools.RedactSecrets(strArg("input"), tools.RedactOptions{
+			Style:      strArg("style"),
+			KeepEmails: boolArg("keep_emails"),
+			KeepIPs:    boolArg("keep_ips"),
+		})
+	case "generate_secret":
+		out, err = tools.GenerateSecret(tools.KeygenOptions{
+			Kind:   strArg("kind"),
+			Prefix: strArg("prefix"),
+			Length: intArg("length"),
+			Count:  intArg("count"),
+		})
+	case "json_to_types":
+		out, err = tools.JSONToTypes(strArg("input"), strArg("target"), strArg("name"))
 	case "inspect_mcp_rpc":
 		out, err = tools.InspectMCP(strArg("input"))
 	case "decode_sse_stream":

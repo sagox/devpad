@@ -305,6 +305,12 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return runSSE(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
 	case "tokens":
 		return runTokens(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
+	case "redact":
+		return runRedact(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
+	case "keygen":
+		return runKeygen(rest, g, stdout, stderr, stdoutIsTTY)
+	case "struct":
+		return runStruct(rest, g, stdin, stdout, stderr, stdinIsTTY, stdoutIsTTY)
 	case "mcp":
 		return runMCPCmd(rest, g, stdin, stdout, stderr)
 	case "ui":
@@ -1181,6 +1187,125 @@ func runTokens(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.W
 	return 0
 }
 
+func runRedact(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer, stdinIsTTY, stdoutIsTTY bool) int {
+	specs := []flagSpec{
+		{name: "style", takesVal: true},
+		{name: "keep-emails"},
+		{name: "keep-ips"},
+	}
+	pf, err := parseArgs(args, specs, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "redact")
+		return 0
+	}
+	in, err := resolveInput(pf.pos, stdin, stdinIsTTY, true, true, "redact")
+	if err != nil {
+		return fail(stderr, err)
+	}
+	res, err := tools.RedactSecrets(in, tools.RedactOptions{
+		Style:      pf.vals["style"],
+		KeepEmails: pf.set["keep-emails"],
+		KeepIPs:    pf.set["keep-ips"],
+	})
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.jsonOut {
+		return writeJSON(stdout, stderr, res)
+	}
+	renderRedact(stdout, res, newStyler(stdoutIsTTY, g.noColor))
+	return 0
+}
+
+func runKeygen(args []string, g globalOpts, stdout, stderr io.Writer, stdoutIsTTY bool) int {
+	specs := []flagSpec{
+		{name: "prefix", takesVal: true},
+		{name: "length", short: "l", takesVal: true},
+		{name: "count", short: "n", takesVal: true},
+	}
+	pf, err := parseArgs(args, specs, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "keygen")
+		return 0
+	}
+	kind := "ed25519"
+	if len(pf.pos) > 1 {
+		return fail(stderr, fmt.Errorf("keygen: unexpected extra argument %q", pf.pos[1]))
+	}
+	if len(pf.pos) == 1 {
+		kind = pf.pos[0]
+	}
+	length := 0
+	if rawLen, ok := pf.vals["length"]; ok {
+		v, pErr := strconv.Atoi(rawLen)
+		if pErr != nil {
+			return fail(stderr, fmt.Errorf("keygen: invalid --length %q", rawLen))
+		}
+		length = v
+	}
+	count := 1
+	if rawCnt, ok := pf.vals["count"]; ok {
+		v, pErr := strconv.Atoi(rawCnt)
+		if pErr != nil {
+			return fail(stderr, fmt.Errorf("keygen: invalid --count %q", rawCnt))
+		}
+		count = v
+	}
+	res, err := tools.GenerateSecret(tools.KeygenOptions{
+		Kind:   kind,
+		Prefix: pf.vals["prefix"],
+		Length: length,
+		Count:  count,
+	})
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.jsonOut {
+		return writeJSON(stdout, stderr, res)
+	}
+	renderKeygen(stdout, res, newStyler(stdoutIsTTY, g.noColor))
+	return 0
+}
+
+func runStruct(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer, stdinIsTTY, stdoutIsTTY bool) int {
+	specs := []flagSpec{
+		{name: "to", takesVal: true},
+		{name: "name", takesVal: true},
+	}
+	pf, err := parseArgs(args, specs, &g, false)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.help {
+		printSubcommandHelp(stdout, "struct")
+		return 0
+	}
+	in, err := resolveInput(pf.pos, stdin, stdinIsTTY, true, true, "struct")
+	if err != nil {
+		return fail(stderr, err)
+	}
+	target := pf.vals["to"]
+	if target == "" {
+		target = "go"
+	}
+	res, err := tools.JSONToTypes(in, target, pf.vals["name"])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if g.jsonOut {
+		return writeJSON(stdout, stderr, res)
+	}
+	_ = stdoutIsTTY
+	fmt.Fprintln(stdout, res.Output)
+	return 0
+}
+
 func runMCPCmd(args []string, g globalOpts, stdin io.Reader, stdout, stderr io.Writer) int {
 	pf, err := parseArgs(args, nil, &g, false)
 	if err != nil {
@@ -1218,6 +1343,8 @@ func renderInspect(w io.Writer, res *detect.Result, st styler) {
 		renderMCPInspect(w, v, st)
 	case *tools.SSEResult:
 		renderSSE(w, v, st)
+	case *tools.RedactResult:
+		renderRedact(w, v, st)
 	case *tools.CIDRResult:
 		renderCIDR(w, v, st)
 	case *tools.IDInspect:
@@ -1243,6 +1370,39 @@ func renderInspect(w io.Writer, res *detect.Result, st styler) {
 		enc.SetEscapeHTML(false)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(v)
+	}
+}
+
+func renderRedact(w io.Writer, res *tools.RedactResult, st styler) {
+	if res.Clean {
+		fmt.Fprintln(w, st.green("Clean: no secrets or PII detected."))
+	} else {
+		fmt.Fprintf(w, "  Redacted: %s across %d category(s) (style=%s)\n",
+			st.yellow(strconv.Itoa(res.FindingCount)), res.UniqueKinds, res.Style)
+		for _, f := range res.Findings {
+			fmt.Fprintf(w, "    - %-16s x%d  %s\n", f.Kind, f.Count, st.dim(strings.Join(f.Samples, ", ")))
+		}
+		fmt.Fprintln(w)
+	}
+	fmt.Fprintln(w, res.Redacted)
+}
+
+func renderKeygen(w io.Writer, res *tools.KeygenResult, st styler) {
+	fmt.Fprintf(w, "  Algorithm: %s (%d-bit entropy)\n", st.cyan(res.Algorithm), res.EntropyBits)
+	if res.Fingerprint != "" {
+		fmt.Fprintf(w, "  Fingerprint: %s\n", res.Fingerprint)
+	}
+	if res.PublicKey != "" {
+		fmt.Fprintf(w, "\n%s\n%s", st.bold("Public Key:"), res.PublicKey)
+	}
+	if res.PrivateKey != "" {
+		fmt.Fprintf(w, "\n%s\n%s", st.bold("Private Key:"), res.PrivateKey)
+	}
+	if len(res.Values) > 0 {
+		fmt.Fprintln(w)
+		for _, v := range res.Values {
+			fmt.Fprintln(w, v)
+		}
 	}
 }
 
@@ -1564,6 +1724,9 @@ COMMANDS:
   mcp-inspect Inspect MCP JSON-RPC 2.0 frames & LLM tool schemas/calls
   sse         Decode text/event-stream (SSE) OpenAI/Anthropic/Gemini/MCP chunks
   tokens      Estimate LLM tokens, context %, and API costs offline
+  redact      Redact API keys, JWTs, PEM private keys, DB passwords & PII
+  keygen      Generate Ed25519/ECDSA PEM keypairs, API tokens, or passwords
+  struct      Convert JSON into Go structs, TypeScript interfaces, or JSON Schema
   json        Format, minify, sort keys, or query JSON
   diff        Compare two JSON or text inputs / files
   convert     Convert between JSON, YAML, and TOML
@@ -1594,6 +1757,9 @@ EXAMPLES:
   pbpaste | devpad
   devpad ui
   devpad mcp
+  devpad redact .env
+  devpad keygen ed25519
+  devpad struct payload.json --to ts --name Event
   devpad sse stream.txt
   devpad tokens prompt.md --model claude
   devpad jwt "$TOKEN" --secret mysecret
@@ -1609,6 +1775,9 @@ var subcommandHelps = map[string]string{
 	"mcp-inspect": "Usage: devpad mcp-inspect [input-or-file] [--json]\n  Decodes and validates MCP JSON-RPC 2.0 frames (single, batch, NDJSON, Content-Length) and LLM tool-call schemas.",
 	"sse":         "Usage: devpad sse [input-or-file] [--json]\n  Parses raw text/event-stream (SSE) responses from OpenAI, Anthropic, Gemini, or MCP and reassembles chunks.",
 	"tokens":      "Usage: devpad tokens [input-or-file] [--model NAME] [--json]\n  Computes offline BPE token approximation, context window %, and frontier model API costs.",
+	"redact":      "Usage: devpad redact [input-or-file] [--style placeholder|mask] [--keep-emails] [--keep-ips] [--json]\n  Deterministically redacts API keys, JWTs, PEM private keys, DB passwords, emails, and IPv4s before LLM sharing.",
+	"keygen":      "Usage: devpad keygen [ed25519|ecdsa-p256|token|hex|password] [--prefix P] [-l LEN] [-n COUNT] [--json]\n  Generates Ed25519/ECDSA P-256 PEM keypairs, prefixed API tokens, hex secrets, or CSPRNG passwords offline.",
+	"struct":      "Usage: devpad struct [input-or-file] [--to go|ts|schema] [--name Root] [--json]\n  Infers Go structs, TypeScript interfaces, or JSON Schema (2020-12) from a JSON sample.",
 	"mcp":         "Usage: devpad mcp\n  Starts the dual-framed (NDJSON & Content-Length) zero-egress MCP stdio server.",
 	"json":        "Usage: devpad json [input-or-file] [--minify] [--sort] [--query PATH] [--json]\n  Validates, formats, minifies, sorts keys, or queries JSON.",
 	"diff":        "Usage: devpad diff <left> <right> [--mode auto|json|text] [--json]\n  Compares two files or inline strings.",
