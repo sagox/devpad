@@ -113,11 +113,119 @@ func RedactSecrets(input string, opts RedactOptions) (*RedactResult, error) {
 		})
 	}
 
-	out := input
+	type redactSpan struct {
+		start  int
+		end    int
+		kind   string
+		secret string
+	}
+
+	overlapsAny := func(spans []redactSpan, s, e int) bool {
+		for _, sp := range spans {
+			if s < sp.end && sp.start < e {
+				return true
+			}
+		}
+		return false
+	}
+
+	var accepted []redactSpan
+	for _, rule := range rules {
+		if rule.submatchIdx == -1 {
+			// Special handling for ENV_SECRET where value may be in capture group 1, 2, or 3.
+			matches := rule.re.FindAllStringSubmatchIndex(input, -1)
+			for _, loc := range matches {
+				valStart, valEnd := -1, -1
+				for g := 1; g <= 3; g++ {
+					if loc[2*g] >= 0 && loc[2*g+1] > loc[2*g] {
+						valStart, valEnd = loc[2*g], loc[2*g+1]
+						break
+					}
+				}
+				if valStart < 0 {
+					continue
+				}
+				val := input[valStart:valEnd]
+				if isBenignEnvPlaceholder(val) {
+					continue
+				}
+				if overlapsAny(accepted, valStart, valEnd) {
+					continue
+				}
+				accepted = append(accepted, redactSpan{
+					start:  valStart,
+					end:    valEnd,
+					kind:   rule.kind,
+					secret: val,
+				})
+			}
+			continue
+		}
+
+		if rule.submatchIdx > 0 {
+			matches := rule.re.FindAllStringSubmatchIndex(input, -1)
+			for _, loc := range matches {
+				s, e := loc[2*rule.submatchIdx], loc[2*rule.submatchIdx+1]
+				if s < 0 || e <= s {
+					continue
+				}
+				val := input[s:e]
+				if strings.HasPrefix(val, "[REDACTED:") {
+					continue
+				}
+				if rule.validate != nil && !rule.validate(val) {
+					continue
+				}
+				if overlapsAny(accepted, s, e) {
+					continue
+				}
+				accepted = append(accepted, redactSpan{
+					start:  s,
+					end:    e,
+					kind:   rule.kind,
+					secret: val,
+				})
+			}
+			continue
+		}
+
+		matches := rule.re.FindAllStringIndex(input, -1)
+		for _, loc := range matches {
+			s, e := loc[0], loc[1]
+			if s < 0 || e <= s {
+				continue
+			}
+			val := input[s:e]
+			if rule.validate != nil && !rule.validate(val) {
+				continue
+			}
+			if strings.HasPrefix(val, "[REDACTED:") {
+				continue
+			}
+			if overlapsAny(accepted, s, e) {
+				continue
+			}
+			accepted = append(accepted, redactSpan{
+				start:  s,
+				end:    e,
+				kind:   rule.kind,
+				secret: val,
+			})
+		}
+	}
+
+	sort.Slice(accepted, func(i, j int) bool {
+		if accepted[i].start != accepted[j].start {
+			return accepted[i].start < accepted[j].start
+		}
+		return accepted[i].end < accepted[j].end
+	})
+
 	kindCounts := make(map[string]int)
 	kindSamples := make(map[string][]string)
 	kindOrder := make([]string, 0)
 	seenValToToken := make(map[string]string)
+	distinctPerKind := make(map[string]int)
 
 	recordSample := func(kind, preview string) {
 		if _, ok := kindCounts[kind]; !ok {
@@ -149,107 +257,25 @@ func RedactSecrets(input string, opts RedactOptions) (*RedactResult, error) {
 			recordSample(kind, tok)
 			return tok
 		}
-		// Count distinct values per kind for deterministic numbering
-		idx := 1
-		prefix := kind + "\x00"
-		for k := range seenValToToken {
-			if strings.HasPrefix(k, prefix) {
-				idx++
-			}
-		}
-		tok := fmt.Sprintf("[REDACTED:%s_%d]", kind, idx)
+		distinctPerKind[kind]++
+		tok := fmt.Sprintf("[REDACTED:%s_%d]", kind, distinctPerKind[kind])
 		seenValToToken[mapKey] = tok
 		recordSample(kind, tok)
 		return tok
 	}
 
-	for _, rule := range rules {
-		if rule.submatchIdx == -1 {
-			// Special handling for ENV_SECRET where value may be in capture group 1, 2, or 3
-			matches := rule.re.FindAllStringSubmatchIndex(out, -1)
-			if len(matches) == 0 {
-				continue
-			}
-			var b strings.Builder
-			last := 0
-			for _, loc := range matches {
-				valStart, valEnd := -1, -1
-				for g := 1; g <= 3; g++ {
-					if loc[2*g] >= 0 && loc[2*g+1] > loc[2*g] {
-						valStart, valEnd = loc[2*g], loc[2*g+1]
-						break
-					}
-				}
-				if valStart < 0 {
-					continue
-				}
-				val := out[valStart:valEnd]
-				if isBenignEnvPlaceholder(val) {
-					continue
-				}
-				b.WriteString(out[last:valStart])
-				b.WriteString(replaceSecret(rule.kind, val))
-				last = valEnd
-			}
-			if last > 0 {
-				b.WriteString(out[last:])
-				out = b.String()
-			}
-			continue
-		}
-
-		if rule.submatchIdx > 0 {
-			matches := rule.re.FindAllStringSubmatchIndex(out, -1)
-			if len(matches) == 0 {
-				continue
-			}
-			var b strings.Builder
-			last := 0
-			for _, loc := range matches {
-				s, e := loc[2*rule.submatchIdx], loc[2*rule.submatchIdx+1]
-				if s < 0 || e <= s {
-					continue
-				}
-				val := out[s:e]
-				if strings.HasPrefix(val, "[REDACTED:") {
-					continue
-				}
-				b.WriteString(out[last:s])
-				b.WriteString(replaceSecret(rule.kind, val))
-				last = e
-			}
-			if last > 0 {
-				b.WriteString(out[last:])
-				out = b.String()
-			}
-			continue
-		}
-
-		matches := rule.re.FindAllStringIndex(out, -1)
-		if len(matches) == 0 {
-			continue
-		}
+	out := input
+	if len(accepted) > 0 {
 		var b strings.Builder
-		last := 0
-		changed := false
-		for _, loc := range matches {
-			s, e := loc[0], loc[1]
-			val := out[s:e]
-			if rule.validate != nil && !rule.validate(val) {
-				continue
-			}
-			if strings.HasPrefix(val, "[REDACTED:") {
-				continue
-			}
-			b.WriteString(out[last:s])
-			b.WriteString(replaceSecret(rule.kind, val))
-			last = e
-			changed = true
+		b.Grow(len(input))
+		cursor := 0
+		for _, sp := range accepted {
+			b.WriteString(input[cursor:sp.start])
+			b.WriteString(replaceSecret(sp.kind, sp.secret))
+			cursor = sp.end
 		}
-		if changed {
-			b.WriteString(out[last:])
-			out = b.String()
-		}
+		b.WriteString(input[cursor:])
+		out = b.String()
 	}
 
 	findings := make([]RedactFinding, 0, len(kindOrder))

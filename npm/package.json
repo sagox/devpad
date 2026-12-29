@@ -1,6 +1,6 @@
 {
   "name": "devpad",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Zero-egress offline developer & AI-protocol workbench: secret/PII redactor, MCP JSON-RPC, SSE streams, Ed25519 keygen, JSON-to-Go/TS structs, JWT & 17 offline tools",
   "license": "MIT",
   "repository": {
