@@ -64,6 +64,98 @@ func TestRedactSecretsPlaceholderAndMask(t *testing.T) {
 	}
 }
 
+func TestRedactSecretsMaskNoDoubleCountOverlap(t *testing.T) {
+	jwt := "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfMDEifQ.sig12345"
+	antKey := "sk-ant-api03-secretvalue1234567890abcd"
+
+	cases := []struct {
+		name         string
+		input        string
+		wantKind     string
+		wantRedacted string
+	}{
+		{
+			name:         "bearer jwt mask",
+			input:        "Authorization: Bearer " + jwt,
+			wantKind:     "JWT_TOKEN",
+			wantRedacted: "Authorization: Bearer eyJh****2345",
+		},
+		{
+			name:         "bearer anthropic key mask",
+			input:        "Authorization: Bearer " + antKey,
+			wantKind:     "ANTHROPIC_KEY",
+			wantRedacted: "Authorization: Bearer sk-a****abcd",
+		},
+		{
+			name:         "url password mask without email false match",
+			input:        "postgres://admin:supersecret@db.internal:5432/app",
+			wantKind:     "URL_PASSWORD",
+			wantRedacted: "postgres://admin:su*******et@db.internal:5432/app",
+		},
+		{
+			name:         "env database url password mask without env clobber",
+			input:        "DATABASE_URL=postgres://admin:supersecret@db.internal:5432/app",
+			wantKind:     "URL_PASSWORD",
+			wantRedacted: "DATABASE_URL=postgres://admin:su*******et@db.internal:5432/app",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := RedactSecrets(tc.input, RedactOptions{Style: "mask"})
+			if err != nil {
+				t.Fatalf("RedactSecrets failed: %v", err)
+			}
+			if res.FindingCount != 1 || res.UniqueKinds != 1 || len(res.Findings) != 1 {
+				t.Fatalf("expected exactly 1 finding (%s), got FindingCount=%d UniqueKinds=%d Findings=%+v (redacted=%q)",
+					tc.wantKind, res.FindingCount, res.UniqueKinds, res.Findings, res.Redacted)
+			}
+			if res.Findings[0].Kind != tc.wantKind || res.Findings[0].Count != 1 {
+				t.Fatalf("expected finding %s x1, got %+v", tc.wantKind, res.Findings[0])
+			}
+			if res.Redacted != tc.wantRedacted {
+				t.Fatalf("expected redacted %q, got %q", tc.wantRedacted, res.Redacted)
+			}
+		})
+	}
+
+	// Verify opaque bearer token still matches AUTH_TOKEN once
+	opaque, err := RedactSecrets("Authorization: Bearer opaque_session_token_987654", RedactOptions{Style: "mask"})
+	if err != nil {
+		t.Fatalf("RedactSecrets opaque failed: %v", err)
+	}
+	if opaque.FindingCount != 1 || len(opaque.Findings) != 1 || opaque.Findings[0].Kind != "AUTH_TOKEN" {
+		t.Fatalf("expected AUTH_TOKEN x1 for opaque bearer, got %+v", opaque)
+	}
+	if opaque.Redacted != "Authorization: Bearer opaq****7654" {
+		t.Fatalf("unexpected opaque bearer mask: %q", opaque.Redacted)
+	}
+
+	// Verify multi-line mixed secrets in mask mode yields 7 exact findings with no double-masking
+	mixed := strings.Join([]string{
+		"ANTHROPIC_API_KEY=" + antKey,
+		"OPENAI_API_KEY=sk-proj-example9876543210zyxwvutsrq",
+		"GITHUB_TOKEN=ghp_example1234567890abcdef1234567890abcd",
+		"DATABASE_URL=postgres://admin:supersecret@db.internal:5432/prod",
+		"Authorization: Bearer " + jwt,
+		"Contact: alex@acme.dev from 10.24.5.17 (127.0.0.1 preserved)",
+	}, "\n")
+	mixedRes, err := RedactSecrets(mixed, RedactOptions{Style: "mask"})
+	if err != nil {
+		t.Fatalf("RedactSecrets mixed failed: %v", err)
+	}
+	if mixedRes.FindingCount != 7 || mixedRes.UniqueKinds != 7 {
+		t.Fatalf("expected 7 findings across 7 kinds, got FindingCount=%d UniqueKinds=%d Findings=%+v",
+			mixedRes.FindingCount, mixedRes.UniqueKinds, mixedRes.Findings)
+	}
+	if !strings.Contains(mixedRes.Redacted, "DATABASE_URL=postgres://admin:su*******et@db.internal:5432/prod") {
+		t.Fatalf("DATABASE_URL host/user mangled in mask mode:\n%s", mixedRes.Redacted)
+	}
+	if !strings.Contains(mixedRes.Redacted, "Authorization: Bearer eyJh****2345") {
+		t.Fatalf("Bearer JWT mangled in mask mode:\n%s", mixedRes.Redacted)
+	}
+}
+
 func TestGenerateSecretKeypairsAndTokens(t *testing.T) {
 	ed, err := GenerateSecret(KeygenOptions{Kind: "ed25519"})
 	if err != nil {

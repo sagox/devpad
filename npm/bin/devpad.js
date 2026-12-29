@@ -8,7 +8,7 @@ const os = require("os");
 const path = require("path");
 const { execFileSync, spawnSync } = require("child_process");
 
-const VERSION = "v0.4.0";
+const VERSION = "v0.4.1";
 const REPO = "sagox/devpad";
 
 function resolveTarget() {
