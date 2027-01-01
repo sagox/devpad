@@ -37,7 +37,7 @@ Pipe anything from your clipboard (`pbpaste | devpad`) for instant auto-detectio
 
 ```bash
 # Zero-install npx launcher (SHA-256 verified against GitHub Releases)
-npx devpad
+npx @sagox/devpad
 
 # Homebrew (macOS & Linux)
 brew install sagox/tap/devpad
