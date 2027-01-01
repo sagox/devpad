@@ -37,7 +37,7 @@
 
 ```bash
 # インストール不要の npx ランチャー（GitHub Releases の SHA-256 を検証）
-npx devpad
+npx @sagox/devpad
 
 # Homebrew (macOS & Linux)
 brew install sagox/tap/devpad

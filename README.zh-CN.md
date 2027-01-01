@@ -37,7 +37,7 @@
 
 ```bash
 # 零安装 npx 启动器（自动对照 GitHub Releases 校验 SHA-256）
-npx devpad
+npx @sagox/devpad
 
 # Homebrew（macOS 与 Linux）
 brew install sagox/tap/devpad
